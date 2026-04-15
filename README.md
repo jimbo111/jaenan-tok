@@ -1,4 +1,4 @@
-# 재난톡 — JaenanTok
+# 재난톡 — JaenanTok `v1.0.1`
 
 > Offline BLE mesh messaging for emergencies. No internet. No servers. Just Bluetooth.
 
@@ -65,6 +65,10 @@ lib/
 ```
 
 For detailed architecture, encryption design, data flows, and known issues see [docs/architecture.md](docs/architecture.md).
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ## Contributing
 
