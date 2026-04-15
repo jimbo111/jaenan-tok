@@ -1,0 +1,61 @@
+name: jaenan_tok
+description: "재난톡 - BLE 메시 긴급 메시징 앱"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.2
+
+  # State Management
+  flutter_riverpod: ^2.6.1
+  riverpod_annotation: ^2.6.1
+
+  # BLE (Central + Peripheral 이중 역할)
+  flutter_blue_plus: ^1.35.5
+  ble_peripheral: ^2.4.0
+
+  # Crypto
+  pointycastle: ^3.9.1
+  cryptography: ^2.7.0
+
+  # Database
+  sqflite: ^2.4.1
+  path: ^1.9.1
+
+  # Utils
+  uuid: ^4.5.1
+  collection: ^1.19.1
+  crypto: ^3.0.6
+  convert: ^3.1.2
+  typed_data: ^1.4.0
+  shared_preferences: ^2.3.4
+  permission_handler: ^11.3.1
+  geolocator: ^13.0.2
+  flutter_foreground_task: ^8.0.0
+
+  cupertino_icons: ^1.0.8
+
+  # UI Enhancement (2026 Design)
+  dynamic_color: ^1.7.0
+  flutter_animate: ^4.5.2
+  shimmer: ^3.0.0
+  package_info_plus: ^8.1.0
+  flutter_markdown: ^0.7.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  riverpod_generator: ^2.6.3
+  build_runner: ^2.4.14
+
+flutter:
+  uses-material-design: true
+  generate: true

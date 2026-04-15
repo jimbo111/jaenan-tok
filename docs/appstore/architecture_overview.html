@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>재난톡 — 아키텍처 개요</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; max-width: 680px; margin: 40px auto; padding: 0 20px; color: #1a1a1a; line-height: 1.7; font-size: 14px; }
+  h1 { font-size: 22px; border-bottom: 2px solid #E53935; padding-bottom: 8px; margin-bottom: 24px; }
+  h2 { font-size: 16px; color: #E53935; margin-top: 28px; margin-bottom: 8px; }
+  .diagram { background: #f8f8f8; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; margin: 16px 0; font-family: 'SF Mono', 'Menlo', monospace; font-size: 12px; line-height: 1.5; white-space: pre; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
+  th { background: #f5f5f5; }
+  .note { background: #E3F2FD; border-left: 4px solid #1565C0; padding: 12px 16px; margin: 16px 0; border-radius: 4px; font-size: 13px; }
+  ul { padding-left: 24px; }
+  li { margin-bottom: 4px; }
+  .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #ddd; font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+
+<h1>재난톡 — Architecture Overview</h1>
+
+<h2>1. System Architecture</h2>
+<p>재난톡 is a fully decentralized P2P app that operates over BLE (Bluetooth Low Energy) with no server or internet connection. Each device runs as both Central (scanner) and Peripheral (advertiser) simultaneously, forming a mesh network.</p>
+
+<div class="diagram">
+  Device A                  Device B                  Device C
+ ┌──────────┐            ┌──────────┐            ┌──────────┐
+ │ Central  │───BLE────▶│Peripheral│            │          │
+ │Peripheral│◀──BLE────│ Central  │───BLE────▶│Peripheral│
+ └──────────┘            └──────────┘            └──────────┘
+       ◀─────────── Mesh relay (TTL=7) ───────────▶
+</div>
+
+<h2>2. BLE Background Mode Justification</h2>
+<table>
+  <tr><th>Mode</th><th>Justification</th></tr>
+  <tr><td>bluetooth-central</td><td>Must scan for nearby peers and receive messages in background. In disaster scenarios, users cannot keep the app in foreground at all times. SOS rescue requests must be received even when the screen is off.</td></tr>
+  <tr><td>bluetooth-peripheral</td><td>This device acts as a mesh relay node. To deliver messages to users beyond direct Bluetooth range, it must advertise and send notifications from background. Without this, the mesh network breaks when any relay node is backgrounded.</td></tr>
+</table>
+
+<h2>3. Encryption</h2>
+<table>
+  <tr><th>Type</th><th>Algorithm</th><th>Purpose</th></tr>
+  <tr><td>Direct Messages (DM)</td><td>Noise Protocol XX (X25519 + ChaChaPoly)</td><td>End-to-end encrypted 1:1 messaging</td></tr>
+  <tr><td>Channel Messages</td><td>AES-256-GCM (PBKDF2 key derivation)</td><td>Password-protected group channels</td></tr>
+  <tr><td>Packet Signing</td><td>Ed25519</td><td>Sender authentication, tamper prevention</td></tr>
+</table>
+
+<div class="note">
+<strong>Encryption export:</strong> Standard algorithms for personal communication. ITSAppUsesNonExemptEncryption = YES declared in Info.plist.
+</div>
+
+<h2>4. Data Handling</h2>
+<ul>
+  <li><strong>No server communication</strong> — all data transmitted via BLE only</li>
+  <li><strong>Local storage only</strong> — messages stored in on-device SQLite, never uploaded</li>
+  <li><strong>Minimal data</strong> — only nickname (user-entered) and device-generated peer ID</li>
+  <li><strong>No tracking</strong> — no advertising ID, no analytics SDK, no remote telemetry</li>
+</ul>
+
+<h2>5. Safety & Content Moderation</h2>
+<table>
+  <tr><th>Feature</th><th>Description</th></tr>
+  <tr><td>DM Consent</td><td>Recipients must accept or decline before seeing direct messages from a new peer. Sender's nickname and peer ID are displayed before any messages are shown.</td></tr>
+  <tr><td>User Blocking</td><td>Users can block any peer. Blocked peers' messages are dropped entirely at the receive layer.</td></tr>
+  <tr><td>Message Reporting</td><td>Long-press any message to report it under 5 categories: profanity, spam, threat, illegal content, other. Reports are exportable to the developer via clipboard.</td></tr>
+  <tr><td>Content Filtering</td><td>Korean profanity auto-filter with evasion detection (special characters, chosung decomposition). Harmful words masked with *** on both send and receive.</td></tr>
+  <tr><td>Rate Limiting</td><td>Per-peer and global relay rate limiting to prevent DoS.</td></tr>
+  <tr><td>Report Export</td><td>Users can export report history as JSON and email it to the developer. Developer commits to reviewing reports within 24 hours.</td></tr>
+  <tr><td>Zero Tolerance</td><td>EULA and Community Guidelines include explicit zero-tolerance policy for CSAM, violence threats, and terrorism content.</td></tr>
+</table>
+
+<h2>6. Terms & Legal Compliance</h2>
+<ul>
+  <li>Onboarding requires mandatory consent to Terms of Service, Privacy Policy, and Community Guidelines before the app can be used</li>
+  <li>EULA includes a zero-tolerance clause (제4조의2) for CSAM, violence, and terrorism</li>
+  <li>Community Guidelines list 7 categories of prohibited behavior with enforcement details</li>
+  <li>Developer responds to content reports within 24 hours (contact@example.com)</li>
+</ul>
+
+<div class="footer">
+재난톡 v1.0.0 | Contact: contact@example.com
+</div>
+
+</body>
+</html>

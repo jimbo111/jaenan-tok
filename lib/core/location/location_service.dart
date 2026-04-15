@@ -1,0 +1,67 @@
+import 'package:geolocator/geolocator.dart';
+
+/// GPS 위치 서비스
+///
+/// 권한 요청과 위치 조회를 단일 진입점으로 제공합니다.
+/// SOS 전송 및 채팅 위치 공유에서 공통으로 사용됩니다.
+class LocationService {
+  LocationService._();
+  static final LocationService instance = LocationService._();
+
+  /// 현재 위치를 가져옵니다.
+  ///
+  /// 권한 요청을 포함하며, 5초 타임아웃이 지나거나 권한이 거부되면 null을 반환합니다.
+  Future<Position?> getCurrentPosition() async {
+    // 1. 위치 서비스 활성화 여부 확인
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return null;
+
+    // 2. 권한 확인 및 요청
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) return null;
+    }
+    if (permission == LocationPermission.deniedForever) return null;
+
+    // 3. 위치 조회 (5초 타임아웃)
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 5),
+        ),
+      );
+    } on LocationServiceDisabledException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 위도/경도를 Google Maps 딥링크 URL로 변환합니다.
+  String mapsUrl(double lat, double lng) =>
+      'https://maps.google.com/maps?q=${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}';
+
+  /// SOS 메시지 포맷 (위치 포함)
+  String sosMessageWithLocation(double lat, double lng) {
+    final url = mapsUrl(lat, lng);
+    final latStr = lat.toStringAsFixed(6);
+    final lngStr = lng.toStringAsFixed(6);
+    return '[SOS] 구조 요청! 도움이 필요합니다!\n'
+        '📍 위치: $latStr, $lngStr\n'
+        '$url';
+  }
+
+  /// SOS 메시지 포맷 (위치 불가)
+  static const String sosMessageNoLocation =
+      '[SOS] 구조 요청! 도움이 필요합니다! (위치 확인 불가)';
+
+  /// 채팅 위치 공유 메시지 포맷
+  String locationShareMessage(double lat, double lng) {
+    final url = mapsUrl(lat, lng);
+    final latStr = lat.toStringAsFixed(6);
+    final lngStr = lng.toStringAsFixed(6);
+    return '📍 내 위치: $latStr, $lngStr\n$url';
+  }
+}

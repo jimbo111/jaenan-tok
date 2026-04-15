@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>재난톡 — Guideline Violation Response</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; max-width: 680px; margin: 40px auto; padding: 0 20px; color: #1a1a1a; line-height: 1.7; font-size: 14px; }
+  h1 { font-size: 22px; border-bottom: 2px solid #E53935; padding-bottom: 8px; margin-bottom: 8px; }
+  .meta { font-size: 12px; color: #888; margin-bottom: 24px; }
+  h2 { font-size: 16px; color: #E53935; margin-top: 28px; margin-bottom: 8px; }
+  h3 { font-size: 14px; margin-top: 16px; margin-bottom: 4px; }
+  .resolved { background: #E8F5E9; border-left: 4px solid #2E7D32; padding: 12px 16px; margin: 12px 0; border-radius: 4px; font-size: 13px; }
+  .issue { background: #FFF3E0; border-left: 4px solid #FF9800; padding: 12px 16px; margin: 12px 0; border-radius: 4px; font-size: 13px; }
+  ul, ol { padding-left: 24px; }
+  li { margin-bottom: 6px; }
+  .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #ddd; font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+
+<h1>Guideline Violation Response</h1>
+<div class="meta">
+  App: 재난톡 (JaenanTok) v1.0.0<br>
+  Submission ID: 6b5a514b-3a1a-44a5-8336-2e6be82e7d63<br>
+  Response date: March 28, 2026
+</div>
+
+<p>Thank you for the review feedback. We have addressed both cited guideline violations. Below is a summary of each issue and the changes we made.</p>
+
+<!-- ============================================================ -->
+
+<h2>Guideline 5.1.1(iv) — Permission Request Wording</h2>
+
+<div class="issue">
+<strong>Issue:</strong> The Bluetooth permission screen displayed a "권한 허용" (Grant Permission) button before the system permission dialog, which could be seen as directing users to grant permission.
+</div>
+
+<h3>What we changed</h3>
+<p>We renamed the button from "권한 허용" to "계속" (Continue). The button now uses neutral language and simply advances the user to the next step, where the system permission dialog handles the actual permission request.</p>
+
+<p>The "설정 열기" (Open Settings) button for permanently denied permissions remains unchanged, as it accurately describes its action.</p>
+
+<div class="resolved">
+<strong>Resolved.</strong> The permission screen no longer uses directive language. Users see "계속" (Continue) and are not pressured into granting permission.
+</div>
+
+<!-- ============================================================ -->
+
+<h2>Guideline 1.2 — User Generated Content</h2>
+
+<div class="issue">
+<strong>Issues cited:</strong>
+<ol>
+  <li>The app connects users for 1-to-1 chat without showing identifiable information or providing accept/decline before the chat begins</li>
+  <li>EULA must make it clear there is no tolerance for objectionable content</li>
+  <li>Must include content filtering, flagging, and blocking mechanisms</li>
+  <li>Developer must act on reports within 24 hours</li>
+</ol>
+</div>
+
+<!-- --- Sub-issue 1 --- -->
+<h3>1. DM Accept/Decline (new feature)</h3>
+
+<p>We added a consent flow for direct messages. When a user receives a DM from someone new, the message is not immediately visible. Instead:</p>
+
+<ol>
+  <li>A "DM 요청" (DM Request) entry appears in the channel list showing the sender's nickname</li>
+  <li>Tapping it opens a consent dialog that displays the sender's nickname and peer ID</li>
+  <li>The recipient can tap "수락" (Accept) to view the conversation, or "거절" (Decline) to dismiss it</li>
+  <li>Declined requests remain in the list — the user can change their mind at any time</li>
+</ol>
+
+<p>Messages are stored locally regardless of the consent state, so accepting later reveals the full conversation history. When a user initiates a DM themselves (via the Peers screen), consent is implicit and the chat opens directly.</p>
+
+<div class="resolved">
+<strong>Resolved.</strong> Recipients see the sender's identity and must explicitly accept before any 1-to-1 messages become visible.
+</div>
+
+<!-- --- Sub-issue 2 --- -->
+<h3>2. Zero-Tolerance Language in EULA</h3>
+
+<p>We added a new clause to the Terms of Service (제4조의2 — Zero Tolerance Policy) that explicitly prohibits:</p>
+<ul>
+  <li>Child sexual abuse material (CSAM)</li>
+  <li>Direct threats of violence</li>
+  <li>Terrorism or extremism-related content</li>
+</ul>
+<p>The clause states that these violations result in immediate blocking with no prior warning, and are reported to relevant authorities.</p>
+<p>The same language was added to the Community Guidelines (section 2-1).</p>
+
+<div class="resolved">
+<strong>Resolved.</strong> Both the EULA and Community Guidelines now contain explicit zero-tolerance language for objectionable content.
+</div>
+
+<!-- --- Sub-issue 3 --- -->
+<h3>3. Content Filtering, Flagging, and Blocking (already present)</h3>
+
+<p>These features were already implemented in the initial submission. For clarity:</p>
+
+<ul>
+  <li><strong>Content filtering:</strong> A Korean profanity filter runs on both outbound and inbound messages. It detects evasion patterns (special characters, chosung decomposition) and masks offensive words with ***.</li>
+  <li><strong>Flagging:</strong> Long-pressing any message opens a report dialog with 5 categories: profanity, spam, threats, illegal content, and other.</li>
+  <li><strong>Blocking:</strong> Users can block any peer from the message menu or peer info sheet. Blocked peers' messages are dropped entirely — they never appear in the UI or get stored.</li>
+</ul>
+
+<p>We have updated the test guide to walk through each of these features step by step.</p>
+
+<div class="resolved">
+<strong>Already present.</strong> All three mechanisms — filtering, flagging, and blocking — were functional in the initial build and remain in place.
+</div>
+
+<!-- --- Sub-issue 4 --- -->
+<h3>4. Developer Response to Reports</h3>
+
+<p>Because 재난톡 is a fully offline, serverless app, reports cannot be automatically transmitted to a server. Instead, we added the following:</p>
+
+<ul>
+  <li>A "신고 내역 내보내기" (Export Report History) action in Settings → Safety that copies all queued reports as JSON to the clipboard, with a prompt to email them to the developer</li>
+  <li>The Community Guidelines now include a commitment to review reported content within 24 hours of receiving the report via email</li>
+  <li>The developer's contact email (contact@example.com) is displayed in the export prompt, in the Community Guidelines, and in the app's support URL</li>
+</ul>
+
+<p>In a decentralized BLE mesh app, each user also has the immediate ability to block an abusive user on their own device, which is the equivalent of ejection in a serverless architecture.</p>
+
+<div class="resolved">
+<strong>Resolved.</strong> Users can export reports to the developer, who commits to 24-hour review. Users can also immediately block abusive peers on their own device.
+</div>
+
+<!-- ============================================================ -->
+
+<h2>Summary of Changes</h2>
+
+<table style="width:100%;border-collapse:collapse;font-size:13px;">
+  <tr style="background:#f5f5f5;"><th style="border:1px solid #ddd;padding:8px;">Guideline</th><th style="border:1px solid #ddd;padding:8px;">Change</th></tr>
+  <tr><td style="border:1px solid #ddd;padding:8px;">5.1.1(iv)</td><td style="border:1px solid #ddd;padding:8px;">Permission button renamed from "권한 허용" to "계속"</td></tr>
+  <tr><td style="border:1px solid #ddd;padding:8px;">1.2 — DM consent</td><td style="border:1px solid #ddd;padding:8px;">New accept/decline flow for incoming direct messages</td></tr>
+  <tr><td style="border:1px solid #ddd;padding:8px;">1.2 — EULA</td><td style="border:1px solid #ddd;padding:8px;">Added zero-tolerance clause for CSAM, violence, terrorism</td></tr>
+  <tr><td style="border:1px solid #ddd;padding:8px;">1.2 — Reports</td><td style="border:1px solid #ddd;padding:8px;">Added report export to developer + 24-hour response commitment</td></tr>
+</table>
+
+<div class="footer">
+재난톡 v1.0.0 | Developer: JaenanTok | Contact: contact@example.com
+</div>
+
+</body>
+</html>

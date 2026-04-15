@@ -1,0 +1,351 @@
+{
+  "@@locale": "en",
+
+  "cancel": "Cancel",
+  "save": "Save",
+  "delete": "Delete",
+  "close": "Close",
+  "retry": "Try Again",
+  "join": "Join",
+  "leave": "Leave",
+  "accept": "Accept",
+  "decline": "Decline",
+  "create": "Create",
+  "block": "Block",
+  "unblock": "Unblock",
+  "copy": "Copy",
+  "report": "Report",
+  "view": "View",
+  "prev": "Back",
+  "next": "Next",
+  "start": "Get Started",
+  "continue_": "Continue",
+  "openSettings": "Open Settings",
+
+  "appTitle": "재난톡",
+  "appTagline": "Connect via Bluetooth without internet",
+
+  "initFailed": "Initialization Failed",
+  "loadSettingsError": "Could not load settings",
+
+  "sosToastTitle": "{senderNickname} sent a rescue request",
+  "@sosToastTitle": {
+    "placeholders": {
+      "senderNickname": { "type": "String" }
+    }
+  },
+  "sosToastSubtitle": "Tap to go to emergency channel",
+
+  "settingsTooltip": "Settings",
+  "chatTab": "Channels",
+  "peersTab": "Nearby",
+  "createChannelTooltip": "Create Channel",
+  "createChannelTitle": "Create Channel",
+  "channelNameHint": "Enter channel name",
+  "channelPasswordHint": "Password (optional)",
+  "invalidChannelName": "Invalid channel name",
+
+  "sosDrawerTitle": "SOS Rescue Request",
+  "sosDrawerDescription": "Sends a rescue request and your current GPS location to the emergency channel. Broadcasts instantly to nearby users.",
+  "sosSendButton": "Send SOS",
+  "sosSentWithLocation": "SOS rescue request and location sent to nearby devices",
+  "sosSentNoLocation": "SOS rescue request sent (location unavailable)",
+  "sosNoPeers": "No nearby users — try again when a device is detected",
+  "sosSendFailed": "SOS send failed — please try again later",
+
+  "joinedChannelsHeader": "Joined Channels",
+  "discoveredChannelsHeader": "Discovered Nearby",
+  "dmHeader": "DMs",
+  "lobbyChannelName": "Lobby (Public)",
+  "emergencyChannelName": "Emergency",
+  "discoveredChannelSubtitle": "Channel created by a nearby user — tap to join",
+  "lobbyChannelSubtitle": "Public channel open to all users",
+  "emergencyChannelSubtitle": "Disaster emergency message channel",
+  "privateChannelSubtitle": "Private channel",
+
+  "leaveChannelTitle": "Leave Channel",
+  "leaveChannelContent": "Are you sure you want to leave this channel?",
+  "channelPasswordTitle": "Channel Password",
+  "enterPasswordHint": "Enter password",
+
+  "dmPendingSubtitle": "DM request · tap to accept or decline",
+  "dmDeclinedSubtitle": "Declined · tap to review",
+  "dmAcceptedSubtitle": "Direct message",
+  "dmConsentQuestion": "Accept messages from this user?",
+  "dmConsentId": "ID: {shortId}",
+  "@dmConsentId": {
+    "placeholders": {
+      "shortId": { "type": "String" }
+    }
+  },
+  "dmAcceptFailed": "Failed to accept DM · please try again",
+
+  "emergencyBanner": "This channel is for disaster emergency messages only",
+  "soloModeBanner": "Searching for nearby users...",
+  "emptyMessagesTitle": "No messages",
+  "emptyMessagesSubtitle": "Send messages via Bluetooth without internet",
+  "newMessageLabel": "New message",
+
+  "quickMsgHelp": "🆘 I need help",
+  "quickMsgInjured": "🤕 I am injured",
+  "quickMsgTrapped": "🔒 I am trapped",
+  "quickMsgMedical": "💊 Medical assistance needed",
+  "quickMsgLocation": "📍 I am here",
+  "quickMsgSafe": "✅ I am safe",
+
+  "messageInputHint": "Type a message...",
+  "blockUserTitle": "Block User",
+  "blockUserContent": "Block {nickname}?\nYou will no longer see messages from this user.",
+  "@blockUserContent": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "blockedToast": "Blocked {nickname}",
+  "@blockedToast": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "dmSessionNotReady": "Encryption session is being prepared · please try again in a moment",
+  "sendFailed": "Send failed — please try again later",
+  "locationUnavailable": "Location unavailable",
+
+  "dateSeparatorToday": "Today",
+  "dateSeparatorYesterday": "Yesterday",
+  "dateSeparatorMonthDay": "{month}/{day}",
+  "@dateSeparatorMonthDay": {
+    "placeholders": {
+      "month": { "type": "int" },
+      "day": { "type": "int" }
+    }
+  },
+  "shareLocationLabel": "Share Location",
+  "lobbyTitle": "Lobby",
+  "emergencyTitle": "Emergency",
+
+  "connectionErrorTitle": "Connection Error",
+  "connectionErrorSubtitle": "Check your Bluetooth and try again",
+  "noPeersTitle": "No nearby users",
+  "noPeersSubtitle": "Users running this app nearby\nwill connect automatically",
+  "bleSearchingSubtitle": "Searching via Bluetooth...",
+  "peerCountChip": "{count} users nearby",
+  "@peerCountChip": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "peerStatusLabel": "Status",
+  "peerConnected": "Connected",
+  "peerDisconnected": "Disconnected",
+  "signalStrengthLabel": "Signal Strength",
+  "estimatedDistanceLabel": "Est. Distance",
+  "idLabel": "ID",
+  "sendDmButton": "Send DM",
+  "dmStartFailed": "Failed to start DM · please try again",
+
+  "settingsTitle": "Settings",
+  "appIntroDescription": "An emergency preparedness app for exchanging urgent messages with nearby people using only Bluetooth — no internet required.",
+  "nicknameSection": "Change Nickname",
+  "nicknameLabel": "Nickname",
+  "nicknameHint": "Enter your display name",
+  "nicknameEmpty": "Please enter a nickname.",
+  "nicknameTooLong": "Nickname must be 20 characters or less.",
+  "nicknameSaved": "Nickname saved.",
+  "nicknameSaveFailed": "Failed to save nickname — please try again later",
+
+  "relaySection": "Relay Settings",
+  "relayToggleTitle": "Join Message Relay",
+  "relayEnabledSubtitle": "My device is relaying encrypted messages from nearby users.\nMessage content is not decrypted.",
+  "relayDisabledSubtitle": "Not relaying messages.\nThe nearby network may weaken.",
+  "relayStatusOn": "ON",
+  "relayStatusOff": "OFF",
+  "settingsLoadFailed": "Failed to load settings.",
+
+  "myInfoSection": "My Info",
+  "peerIdLabel": "Peer ID",
+  "copyTooltip": "Copy",
+  "peerIdCopied": "Peer ID copied to clipboard.",
+  "bleStatusLabel": "BLE Status",
+  "connectedPeersCount": "Connected peers: {count}",
+  "@connectedPeersCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "appInfoSection": "App Info",
+  "versionLabel": "Version",
+  "privacyPolicyLabel": "Privacy Policy",
+  "termsLabel": "Terms of Service",
+  "communityGuidelinesLabel": "Community Guidelines",
+
+  "safetySection": "Safety",
+  "blockedUsersLabel": "Manage Blocked Users",
+  "exportReportsLabel": "Export Reports",
+  "exportReportsSubtitle": "Send reports to the developer via email",
+
+  "dataSection": "Data Management",
+  "exportDataLabel": "Export My Data",
+
+  "dangerZoneSection": "Danger Zone",
+  "deleteAllDataLabel": "Delete All Data",
+  "deleteAllDataSubtitle": "Nickname, keys, and messages will be permanently deleted",
+  "deleteAllDataDialogTitle": "Delete All Data",
+  "deleteAllDataDialogContent": "All data including nickname, peer ID, encryption keys, and messages will be deleted.\nThis action cannot be undone.",
+  "dataDeletedToast": "Chat data deleted. Please restart the app.",
+  "noDataToExport": "No data to export.",
+  "messagesCopied": "{count} messages copied to clipboard.",
+  "@messagesCopied": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noReports": "No reports.",
+  "reportsCopied": "{count} reports copied to clipboard.\nPlease send to contact@example.com.",
+  "@reportsCopied": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "languageSection": "Language",
+  "languageLabel": "Language",
+  "languageKorean": "한국어",
+  "languageEnglish": "English",
+  "languageJapanese": "日本語",
+  "languageChinese": "中文",
+  "languageSystem": "System Language",
+
+  "onboardingFeatureNoInternetTitle": "No Internet Required",
+  "onboardingFeatureNoInternetDesc": "Works even without cellular or internet",
+  "onboardingFeatureE2ETitle": "End-to-End Encrypted",
+  "onboardingFeatureE2EDesc": "Messages are encrypted with the Noise XX protocol",
+  "onboardingFeatureMeshTitle": "Mesh Network",
+  "onboardingFeatureMeshDesc": "Relay extends your range",
+  "onboardingSetNicknameTitle": "Set Your Nickname",
+  "onboardingSetNicknameDesc": "This name will appear to other users in chats.\nYou can change it later in Settings.",
+  "nicknameExampleHint": "e.g. John",
+  "nicknameMaxLengthHint": "Up to 20 characters, spaces not recommended",
+  "onboardingTermsTitle": "Agree to Terms",
+  "onboardingTermsDesc": "Please agree to all terms below to use the app.",
+  "agreeAll": "Agree to All",
+  "agreeTerms": "Terms of Service (Required)",
+  "agreePrivacy": "Privacy Policy (Required)",
+  "agreeGuidelines": "Community Guidelines (Required)",
+  "mustAgreeAll": "You must agree to all terms to get started.",
+
+  "permissionHeader": "Permissions Required",
+  "permissionSubtitle": "Bluetooth Permission Required",
+  "permissionDescription": "This app uses Bluetooth mesh networking to exchange emergency messages with nearby people without internet.\n\nEven during disasters like earthquakes, floods, or power outages, you can communicate with people within hundreds of meters.",
+  "permBtScan": "Bluetooth Scan",
+  "permBtScanDesc": "Discovers nearby devices",
+  "permBtAdvertise": "Bluetooth Advertising",
+  "permBtAdvertiseDesc": "Announces your device to others",
+  "permBtConnect": "Bluetooth Connect",
+  "permBtConnectDesc": "Communicates with nearby devices",
+  "permNotification": "Notifications",
+  "permNotificationDesc": "Background mesh connection notification (Android 13+)",
+  "permDeniedError": "Bluetooth permission was denied.\nPlease allow it manually in Settings.",
+
+  "blockedUsersTitle": "Blocked Users",
+  "noBlockedUsersTitle": "No blocked users",
+  "noBlockedUsersSubtitle": "Blocked users will appear here",
+  "unblockTitle": "Unblock",
+  "unblockContent": "Unblock {nickname}?",
+  "@unblockContent": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "swipeToUnblockHint": "← Swipe left to unblock",
+
+  "privacyPolicyTitle": "Privacy Policy",
+  "termsTitle": "Terms of Service",
+  "guidelinesTitle": "Community Guidelines",
+  "legalFallbackTitle": "Legal Notice",
+
+  "reportDialogTitle": "Report Message",
+  "reportDialogSubtitle": "Reporting a message from {nickname}",
+  "@reportDialogSubtitle": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "reportReasonHint": "Select a reason for reporting",
+
+  "copyOption": "Copy",
+  "reportOption": "Report",
+  "blockOption": "Block",
+  "copiedToast": "Copied",
+
+  "deliverySending": "Sending",
+  "deliverySent": "Sent",
+  "deliveryDelivered": "Delivered",
+  "deliveryRead": "Read",
+  "deliveryFailed": "Send Failed",
+  "deliveryPartial": "Partially Delivered",
+
+  "bleStatusSemantic": "Bluetooth status: {text}",
+  "@bleStatusSemantic": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "enableBluetooth": "Enable Bluetooth in Settings",
+  "peersConnectedCount": "{count} connected",
+  "@peersConnectedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "bleStatusSearching": "Searching...",
+  "bleStatusOff": "Bluetooth Off",
+  "bleStatusPermRequired": "Permission Required",
+  "bleStatusUnsupported": "Not Supported",
+  "bleStatusInitializing": "Initializing...",
+  "bleStatusIdle": "Idle",
+  "bleStatusError": "Bluetooth Error",
+  "bleStatusErrorShort": "Error",
+
+  "signalVeryStrong": "Very Strong Signal",
+  "signalStrong": "Strong Signal",
+  "signalMedium": "Medium Signal",
+  "signalWeak": "Weak Signal",
+  "signalVeryWeak": "Very Weak Signal",
+
+  "peerSemantic": "{nickname}, {status}",
+  "@peerSemantic": {
+    "placeholders": {
+      "nickname": { "type": "String" },
+      "status": { "type": "String" }
+    }
+  },
+  "peerSemanticWithSignal": "{nickname}, {status}, signal {signal}",
+  "@peerSemanticWithSignal": {
+    "placeholders": {
+      "nickname": { "type": "String" },
+      "status": { "type": "String" },
+      "signal": { "type": "String" }
+    }
+  },
+
+  "closeBarrierLabel": "Close",
+  "profileSemanticLabel": "{nickname}'s profile",
+  "@profileSemanticLabel": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+
+  "noChannelsTitle": "No Channels",
+  "noChannelsSubtitle": "Tap + to create a channel",
+  "reportSubmitted": "Report submitted.",
+  "saveFailed": "Failed to save settings — please try again later",
+  "defaultNickname": "Anonymous",
+  "reportTypeProfanity": "Profanity",
+  "reportTypeSpam": "Spam",
+  "reportTypeThreat": "Threat",
+  "reportTypeIllegal": "Illegal Content",
+  "reportTypeOther": "Other"
+}

@@ -1,0 +1,351 @@
+{
+  "@@locale": "ja",
+
+  "cancel": "キャンセル",
+  "save": "保存",
+  "delete": "削除",
+  "close": "閉じる",
+  "retry": "再試行",
+  "join": "参加",
+  "leave": "退出",
+  "accept": "承諾",
+  "decline": "拒否",
+  "create": "作成",
+  "block": "ブロック",
+  "unblock": "解除",
+  "copy": "コピー",
+  "report": "通報",
+  "view": "表示",
+  "prev": "戻る",
+  "next": "次へ",
+  "start": "はじめる",
+  "continue_": "続ける",
+  "openSettings": "設定を開く",
+
+  "appTitle": "재난톡",
+  "appTagline": "インターネットなしでBluetoothで通信",
+
+  "initFailed": "初期化失敗",
+  "loadSettingsError": "設定を読み込めません",
+
+  "sosToastTitle": "{senderNickname}が救助要請を送信しました",
+  "@sosToastTitle": {
+    "placeholders": {
+      "senderNickname": { "type": "String" }
+    }
+  },
+  "sosToastSubtitle": "タップして緊急チャンネルへ移動",
+
+  "settingsTooltip": "設定",
+  "chatTab": "チャンネル",
+  "peersTab": "近くのユーザー",
+  "createChannelTooltip": "チャンネル作成",
+  "createChannelTitle": "チャンネル作成",
+  "channelNameHint": "チャンネル名を入力",
+  "channelPasswordHint": "パスワード（任意）",
+  "invalidChannelName": "使用できないチャンネル名です",
+
+  "sosDrawerTitle": "SOS救助要請",
+  "sosDrawerDescription": "緊急チャンネルに救助要請と現在地を送信します。近くのユーザーに即座に伝わります。",
+  "sosSendButton": "SOS送信",
+  "sosSentWithLocation": "SOS救助要請と位置情報を近くの端末に送信しました",
+  "sosSentNoLocation": "SOS救助要請を送信しました（位置情報取得不可）",
+  "sosNoPeers": "近くにユーザーがいません — デバイスが検出されたら再試行してください",
+  "sosSendFailed": "SOS送信失敗 — しばらくしてから再試行してください",
+
+  "joinedChannelsHeader": "参加中のチャンネル",
+  "discoveredChannelsHeader": "近くで見つかったチャンネル",
+  "dmHeader": "DM",
+  "lobbyChannelName": "ロビー（公開）",
+  "emergencyChannelName": "緊急チャンネル",
+  "discoveredChannelSubtitle": "近くのユーザーが作成したチャンネル — タップして参加",
+  "lobbyChannelSubtitle": "すべてのユーザーが参加できる公開チャンネル",
+  "emergencyChannelSubtitle": "災害緊急メッセージチャンネル",
+  "privateChannelSubtitle": "プライベートチャンネル",
+
+  "leaveChannelTitle": "チャンネルを退出",
+  "leaveChannelContent": "このチャンネルを退出しますか？",
+  "channelPasswordTitle": "チャンネルパスワード",
+  "enterPasswordHint": "パスワードを入力",
+
+  "dmPendingSubtitle": "DMリクエスト · タップして承諾か拒否",
+  "dmDeclinedSubtitle": "拒否済み · タップして再確認",
+  "dmAcceptedSubtitle": "ダイレクトメッセージ",
+  "dmConsentQuestion": "このユーザーからのメッセージを受け取りますか？",
+  "dmConsentId": "ID: {shortId}",
+  "@dmConsentId": {
+    "placeholders": {
+      "shortId": { "type": "String" }
+    }
+  },
+  "dmAcceptFailed": "DM承諾失敗 · 再試行してください",
+
+  "emergencyBanner": "このチャンネルは災害緊急メッセージ専用です",
+  "soloModeBanner": "近くのユーザーを検索中...",
+  "emptyMessagesTitle": "メッセージがありません",
+  "emptyMessagesSubtitle": "インターネットなしでBluetoothでメッセージを送りましょう",
+  "newMessageLabel": "新着メッセージ",
+
+  "quickMsgHelp": "🆘 助けてください",
+  "quickMsgInjured": "🤕 けがをしています",
+  "quickMsgTrapped": "🔒 閉じ込められています",
+  "quickMsgMedical": "💊 医療支援が必要です",
+  "quickMsgLocation": "📍 ここにいます",
+  "quickMsgSafe": "✅ 安全です",
+
+  "messageInputHint": "メッセージを入力...",
+  "blockUserTitle": "ユーザーをブロック",
+  "blockUserContent": "{nickname}をブロックしますか？\nこのユーザーのメッセージは表示されなくなります。",
+  "@blockUserContent": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "blockedToast": "{nickname}をブロックしました",
+  "@blockedToast": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "dmSessionNotReady": "暗号化セッションを準備中です · しばらくしてから再試行してください",
+  "sendFailed": "送信失敗 — しばらくしてから再試行してください",
+  "locationUnavailable": "位置情報を取得できません",
+
+  "dateSeparatorToday": "今日",
+  "dateSeparatorYesterday": "昨日",
+  "dateSeparatorMonthDay": "{month}月{day}日",
+  "@dateSeparatorMonthDay": {
+    "placeholders": {
+      "month": { "type": "int" },
+      "day": { "type": "int" }
+    }
+  },
+  "shareLocationLabel": "位置情報を共有",
+  "lobbyTitle": "ロビー",
+  "emergencyTitle": "緊急",
+
+  "connectionErrorTitle": "接続エラー",
+  "connectionErrorSubtitle": "Bluetoothの状態を確認して再試行してください",
+  "noPeersTitle": "近くにユーザーがいません",
+  "noPeersSubtitle": "このアプリを実行中のユーザーが近くにいると\n自動的に接続されます",
+  "bleSearchingSubtitle": "Bluetoothで検索中...",
+  "peerCountChip": "{count}人のユーザーが近くにいます",
+  "@peerCountChip": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "peerStatusLabel": "ステータス",
+  "peerConnected": "接続済み",
+  "peerDisconnected": "切断済み",
+  "signalStrengthLabel": "信号強度",
+  "estimatedDistanceLabel": "推定距離",
+  "idLabel": "ID",
+  "sendDmButton": "DMを送る",
+  "dmStartFailed": "DM開始失敗 · 再試行してください",
+
+  "settingsTitle": "設定",
+  "appIntroDescription": "インターネットなしでBluetoothだけで近くの人々と緊急メッセージをやり取りする防災アプリです。",
+  "nicknameSection": "ニックネーム変更",
+  "nicknameLabel": "ニックネーム",
+  "nicknameHint": "表示される名前を入力してください",
+  "nicknameEmpty": "ニックネームを入力してください。",
+  "nicknameTooLong": "ニックネームは20文字以内で入力してください。",
+  "nicknameSaved": "ニックネームが保存されました。",
+  "nicknameSaveFailed": "ニックネームの保存に失敗しました — しばらくしてから再試行してください",
+
+  "relaySection": "リレー設定",
+  "relayToggleTitle": "メッセージリレーに参加",
+  "relayEnabledSubtitle": "自分のデバイスが近くのユーザーの暗号化されたメッセージを転送中です。\nメッセージの内容は解読されません。",
+  "relayDisabledSubtitle": "メッセージを転送しません。\n近くのネットワークが弱くなる可能性があります。",
+  "relayStatusOn": "ON",
+  "relayStatusOff": "OFF",
+  "settingsLoadFailed": "設定を読み込めませんでした。",
+
+  "myInfoSection": "自分の情報",
+  "peerIdLabel": "ピアID",
+  "copyTooltip": "コピー",
+  "peerIdCopied": "ピアIDがクリップボードにコピーされました。",
+  "bleStatusLabel": "BLEステータス",
+  "connectedPeersCount": "接続済みピア: {count}人",
+  "@connectedPeersCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "appInfoSection": "アプリ情報",
+  "versionLabel": "バージョン",
+  "privacyPolicyLabel": "プライバシーポリシー",
+  "termsLabel": "利用規約",
+  "communityGuidelinesLabel": "コミュニティガイドライン",
+
+  "safetySection": "安全",
+  "blockedUsersLabel": "ブロックユーザー管理",
+  "exportReportsLabel": "申告履歴のエクスポート",
+  "exportReportsSubtitle": "申告履歴を開発者にメールで送信します",
+
+  "dataSection": "データ管理",
+  "exportDataLabel": "自分のデータをエクスポート",
+
+  "dangerZoneSection": "危険ゾーン",
+  "deleteAllDataLabel": "すべてのデータを削除",
+  "deleteAllDataSubtitle": "ニックネーム、鍵、メッセージがすべて完全に削除されます",
+  "deleteAllDataDialogTitle": "すべてのデータを削除",
+  "deleteAllDataDialogContent": "ニックネーム、ピアID、暗号化キー、メッセージなどすべてのデータが削除されます。\nこの操作は元に戻せません。",
+  "dataDeletedToast": "チャットデータが削除されました。アプリを再起動してください。",
+  "noDataToExport": "エクスポートするデータがありません。",
+  "messagesCopied": "{count}件のメッセージがクリップボードにコピーされました。",
+  "@messagesCopied": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noReports": "申告履歴がありません。",
+  "reportsCopied": "{count}件の申告履歴がクリップボードにコピーされました。\ncontact@example.comに送ってください。",
+  "@reportsCopied": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "languageSection": "言語",
+  "languageLabel": "言語",
+  "languageKorean": "한국어",
+  "languageEnglish": "English",
+  "languageJapanese": "日本語",
+  "languageChinese": "中文",
+  "languageSystem": "システム言語",
+
+  "onboardingFeatureNoInternetTitle": "インターネット不要",
+  "onboardingFeatureNoInternetDesc": "通信・インターネットが切れても使用できます",
+  "onboardingFeatureE2ETitle": "エンドツーエンド暗号化",
+  "onboardingFeatureE2EDesc": "メッセージはNoise XXプロトコルで暗号化されます",
+  "onboardingFeatureMeshTitle": "メッシュネットワーク",
+  "onboardingFeatureMeshDesc": "リレーを通じて到達距離を拡張します",
+  "onboardingSetNicknameTitle": "ニックネームを設定してください",
+  "onboardingSetNicknameDesc": "チャット画面で他のユーザーに表示される名前です。\n後で設定から変更できます。",
+  "nicknameExampleHint": "例: 山田太郎",
+  "nicknameMaxLengthHint": "最大20文字、スペースなし推奨",
+  "onboardingTermsTitle": "利用規約に同意してください",
+  "onboardingTermsDesc": "このアプリを使用するために以下の規約にすべて同意してください。",
+  "agreeAll": "すべてに同意",
+  "agreeTerms": "利用規約（必須）",
+  "agreePrivacy": "プライバシーポリシー（必須）",
+  "agreeGuidelines": "コミュニティガイドライン（必須）",
+  "mustAgreeAll": "すべての項目に同意する必要があります。",
+
+  "permissionHeader": "権限が必要です",
+  "permissionSubtitle": "Bluetooth権限が必要です",
+  "permissionDescription": "このアプリはインターネットなしでBluetoothメッシュネットワークを通じて近くの人と緊急メッセージをやり取りします。\n\n地震、洪水、停電などの災害時でもインターネットが切れても数百メートル以内の人と通信できます。",
+  "permBtScan": "Bluetooth検索",
+  "permBtScanDesc": "近くのデバイスを検出します",
+  "permBtAdvertise": "Bluetoothアドバタイジング",
+  "permBtAdvertiseDesc": "自分のデバイスを他の人に知らせます",
+  "permBtConnect": "Bluetooth接続",
+  "permBtConnectDesc": "近くのデバイスと通信します",
+  "permNotification": "通知",
+  "permNotificationDesc": "バックグラウンドメッシュ接続維持通知（Android 13+）",
+  "permDeniedError": "Bluetooth権限が拒否されました。\n設定から直接権限を許可してください。",
+
+  "blockedUsersTitle": "ブロックユーザー管理",
+  "noBlockedUsersTitle": "ブロックされたユーザーがいません",
+  "noBlockedUsersSubtitle": "ブロックしたユーザーがここに表示されます",
+  "unblockTitle": "ブロック解除",
+  "unblockContent": "{nickname}のブロックを解除しますか？",
+  "@unblockContent": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "swipeToUnblockHint": "← 左にスワイプして解除",
+
+  "privacyPolicyTitle": "プライバシーポリシー",
+  "termsTitle": "利用規約",
+  "guidelinesTitle": "コミュニティガイドライン",
+  "legalFallbackTitle": "法的通知",
+
+  "reportDialogTitle": "メッセージを報告",
+  "reportDialogSubtitle": "{nickname}のメッセージを報告します",
+  "@reportDialogSubtitle": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "reportReasonHint": "報告理由を選択してください",
+
+  "copyOption": "コピー",
+  "reportOption": "通報",
+  "blockOption": "ブロック",
+  "copiedToast": "コピーしました",
+
+  "deliverySending": "送信中",
+  "deliverySent": "送信済み",
+  "deliveryDelivered": "配信済み",
+  "deliveryRead": "既読",
+  "deliveryFailed": "送信失敗",
+  "deliveryPartial": "一部配信済み",
+
+  "bleStatusSemantic": "Bluetooth状態: {text}",
+  "@bleStatusSemantic": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "enableBluetooth": "設定でBluetoothをオンにしてください",
+  "peersConnectedCount": "{count}人接続中",
+  "@peersConnectedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "bleStatusSearching": "検索中...",
+  "bleStatusOff": "Bluetoothオフ",
+  "bleStatusPermRequired": "権限が必要",
+  "bleStatusUnsupported": "非対応",
+  "bleStatusInitializing": "初期化中...",
+  "bleStatusIdle": "待機中",
+  "bleStatusError": "Bluetoothエラー",
+  "bleStatusErrorShort": "エラー",
+
+  "signalVeryStrong": "信号が非常に強い",
+  "signalStrong": "信号が強い",
+  "signalMedium": "信号が普通",
+  "signalWeak": "信号が弱い",
+  "signalVeryWeak": "信号が非常に弱い",
+
+  "peerSemantic": "{nickname}、{status}",
+  "@peerSemantic": {
+    "placeholders": {
+      "nickname": { "type": "String" },
+      "status": { "type": "String" }
+    }
+  },
+  "peerSemanticWithSignal": "{nickname}、{status}、信号が{signal}",
+  "@peerSemanticWithSignal": {
+    "placeholders": {
+      "nickname": { "type": "String" },
+      "status": { "type": "String" },
+      "signal": { "type": "String" }
+    }
+  },
+
+  "closeBarrierLabel": "閉じる",
+  "profileSemanticLabel": "{nickname}のプロフィール",
+  "@profileSemanticLabel": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+
+  "noChannelsTitle": "チャンネルがありません",
+  "noChannelsSubtitle": "+ をタップしてチャンネルを作成してください",
+  "reportSubmitted": "報告が受け付けられました。",
+  "saveFailed": "設定の保存に失敗しました — しばらくしてから再試行してください",
+  "defaultNickname": "匿名ユーザー",
+  "reportTypeProfanity": "暴言",
+  "reportTypeSpam": "スパム",
+  "reportTypeThreat": "脅迫",
+  "reportTypeIllegal": "違法コンテンツ",
+  "reportTypeOther": "その他"
+}

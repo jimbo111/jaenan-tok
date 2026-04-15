@@ -1,0 +1,351 @@
+{
+  "@@locale": "zh",
+
+  "cancel": "取消",
+  "save": "保存",
+  "delete": "删除",
+  "close": "关闭",
+  "retry": "重试",
+  "join": "加入",
+  "leave": "退出",
+  "accept": "接受",
+  "decline": "拒绝",
+  "create": "创建",
+  "block": "屏蔽",
+  "unblock": "取消屏蔽",
+  "copy": "复制",
+  "report": "举报",
+  "view": "查看",
+  "prev": "返回",
+  "next": "下一步",
+  "start": "开始",
+  "continue_": "继续",
+  "openSettings": "打开设置",
+
+  "appTitle": "재난톡",
+  "appTagline": "无需网络，蓝牙通信",
+
+  "initFailed": "初始化失败",
+  "loadSettingsError": "无法加载设置",
+
+  "sosToastTitle": "{senderNickname}发送了求救请求",
+  "@sosToastTitle": {
+    "placeholders": {
+      "senderNickname": { "type": "String" }
+    }
+  },
+  "sosToastSubtitle": "点击前往紧急频道",
+
+  "settingsTooltip": "设置",
+  "chatTab": "频道",
+  "peersTab": "附近用户",
+  "createChannelTooltip": "创建频道",
+  "createChannelTitle": "创建频道",
+  "channelNameHint": "输入频道名称",
+  "channelPasswordHint": "密码（可选）",
+  "invalidChannelName": "无效的频道名称",
+
+  "sosDrawerTitle": "SOS救援请求",
+  "sosDrawerDescription": "向紧急频道发送救援请求和当前GPS位置，立即向附近用户广播。",
+  "sosSendButton": "发送SOS",
+  "sosSentWithLocation": "SOS救援请求和位置已发送至附近设备",
+  "sosSentNoLocation": "SOS救援请求已发送（无法获取位置）",
+  "sosNoPeers": "附近没有用户——检测到设备后请重试",
+  "sosSendFailed": "SOS发送失败——请稍后重试",
+
+  "joinedChannelsHeader": "已加入频道",
+  "discoveredChannelsHeader": "附近发现的频道",
+  "dmHeader": "私信",
+  "lobbyChannelName": "大厅（公开）",
+  "emergencyChannelName": "紧急频道",
+  "discoveredChannelSubtitle": "附近用户创建的频道——点击加入",
+  "lobbyChannelSubtitle": "所有用户均可加入的公开频道",
+  "emergencyChannelSubtitle": "灾难紧急消息频道",
+  "privateChannelSubtitle": "私密频道",
+
+  "leaveChannelTitle": "退出频道",
+  "leaveChannelContent": "确定要退出此频道吗？",
+  "channelPasswordTitle": "频道密码",
+  "enterPasswordHint": "输入密码",
+
+  "dmPendingSubtitle": "私信请求 · 点击接受或拒绝",
+  "dmDeclinedSubtitle": "已拒绝 · 点击重新查看",
+  "dmAcceptedSubtitle": "私信",
+  "dmConsentQuestion": "是否接收此用户的消息？",
+  "dmConsentId": "ID: {shortId}",
+  "@dmConsentId": {
+    "placeholders": {
+      "shortId": { "type": "String" }
+    }
+  },
+  "dmAcceptFailed": "私信接受失败 · 请重试",
+
+  "emergencyBanner": "此频道专用于灾难紧急消息",
+  "soloModeBanner": "正在搜索附近用户...",
+  "emptyMessagesTitle": "暂无消息",
+  "emptyMessagesSubtitle": "通过蓝牙发送消息，无需网络",
+  "newMessageLabel": "新消息",
+
+  "quickMsgHelp": "🆘 我需要帮助",
+  "quickMsgInjured": "🤕 我受伤了",
+  "quickMsgTrapped": "🔒 我被困了",
+  "quickMsgMedical": "💊 需要医疗援助",
+  "quickMsgLocation": "📍 我在这里",
+  "quickMsgSafe": "✅ 我很安全",
+
+  "messageInputHint": "输入消息...",
+  "blockUserTitle": "屏蔽用户",
+  "blockUserContent": "屏蔽{nickname}？\n您将不再看到此用户的消息。",
+  "@blockUserContent": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "blockedToast": "已屏蔽{nickname}",
+  "@blockedToast": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "dmSessionNotReady": "正在准备加密会话 · 请稍后重试",
+  "sendFailed": "发送失败——请稍后重试",
+  "locationUnavailable": "无法获取位置",
+
+  "dateSeparatorToday": "今天",
+  "dateSeparatorYesterday": "昨天",
+  "dateSeparatorMonthDay": "{month}月{day}日",
+  "@dateSeparatorMonthDay": {
+    "placeholders": {
+      "month": { "type": "int" },
+      "day": { "type": "int" }
+    }
+  },
+  "shareLocationLabel": "分享位置",
+  "lobbyTitle": "大厅",
+  "emergencyTitle": "紧急",
+
+  "connectionErrorTitle": "连接错误",
+  "connectionErrorSubtitle": "请检查蓝牙后重试",
+  "noPeersTitle": "附近没有用户",
+  "noPeersSubtitle": "附近正在运行此应用的用户\n将自动连接",
+  "bleSearchingSubtitle": "正在通过蓝牙搜索...",
+  "peerCountChip": "{count}位用户在附近",
+  "@peerCountChip": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "peerStatusLabel": "状态",
+  "peerConnected": "已连接",
+  "peerDisconnected": "已断开",
+  "signalStrengthLabel": "信号强度",
+  "estimatedDistanceLabel": "估计距离",
+  "idLabel": "ID",
+  "sendDmButton": "发送私信",
+  "dmStartFailed": "启动私信失败 · 请重试",
+
+  "settingsTitle": "设置",
+  "appIntroDescription": "一款无需网络，仅通过蓝牙与附近人交换紧急消息的防灾应用。",
+  "nicknameSection": "修改昵称",
+  "nicknameLabel": "昵称",
+  "nicknameHint": "输入显示名称",
+  "nicknameEmpty": "请输入昵称。",
+  "nicknameTooLong": "昵称不能超过20个字符。",
+  "nicknameSaved": "昵称已保存。",
+  "nicknameSaveFailed": "保存昵称失败——请稍后重试",
+
+  "relaySection": "中继设置",
+  "relayToggleTitle": "参与消息中继",
+  "relayEnabledSubtitle": "我的设备正在转发附近用户的加密消息。\n消息内容不会被解密。",
+  "relayDisabledSubtitle": "不转发消息。\n附近网络可能会变弱。",
+  "relayStatusOn": "开",
+  "relayStatusOff": "关",
+  "settingsLoadFailed": "无法加载设置。",
+
+  "myInfoSection": "我的信息",
+  "peerIdLabel": "节点ID",
+  "copyTooltip": "复制",
+  "peerIdCopied": "节点ID已复制到剪贴板。",
+  "bleStatusLabel": "BLE状态",
+  "connectedPeersCount": "已连接节点: {count}",
+  "@connectedPeersCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "appInfoSection": "应用信息",
+  "versionLabel": "版本",
+  "privacyPolicyLabel": "隐私政策",
+  "termsLabel": "服务条款",
+  "communityGuidelinesLabel": "社区准则",
+
+  "safetySection": "安全",
+  "blockedUsersLabel": "管理屏蔽用户",
+  "exportReportsLabel": "导出举报记录",
+  "exportReportsSubtitle": "通过电子邮件向开发者发送举报记录",
+
+  "dataSection": "数据管理",
+  "exportDataLabel": "导出我的数据",
+
+  "dangerZoneSection": "危险区域",
+  "deleteAllDataLabel": "删除所有数据",
+  "deleteAllDataSubtitle": "昵称、密钥和消息将被永久删除",
+  "deleteAllDataDialogTitle": "删除所有数据",
+  "deleteAllDataDialogContent": "包括昵称、节点ID、加密密钥和消息在内的所有数据将被删除。\n此操作无法撤销。",
+  "dataDeletedToast": "聊天数据已删除。请重启应用。",
+  "noDataToExport": "没有可导出的数据。",
+  "messagesCopied": "{count}条消息已复制到剪贴板。",
+  "@messagesCopied": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noReports": "没有举报记录。",
+  "reportsCopied": "{count}条举报记录已复制到剪贴板。\n请发送至contact@example.com。",
+  "@reportsCopied": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "languageSection": "语言",
+  "languageLabel": "语言",
+  "languageKorean": "한국어",
+  "languageEnglish": "English",
+  "languageJapanese": "日本語",
+  "languageChinese": "中文",
+  "languageSystem": "系统语言",
+
+  "onboardingFeatureNoInternetTitle": "无需网络",
+  "onboardingFeatureNoInternetDesc": "即使没有信号或网络也可使用",
+  "onboardingFeatureE2ETitle": "端到端加密",
+  "onboardingFeatureE2EDesc": "消息使用Noise XX协议加密",
+  "onboardingFeatureMeshTitle": "网状网络",
+  "onboardingFeatureMeshDesc": "通过中继扩大覆盖范围",
+  "onboardingSetNicknameTitle": "设置昵称",
+  "onboardingSetNicknameDesc": "此名称将显示给聊天中的其他用户。\n您可以在设置中更改。",
+  "nicknameExampleHint": "例: 张三",
+  "nicknameMaxLengthHint": "最多20个字符，建议不含空格",
+  "onboardingTermsTitle": "请同意条款",
+  "onboardingTermsDesc": "请同意以下所有条款以使用此应用。",
+  "agreeAll": "全部同意",
+  "agreeTerms": "服务条款（必须）",
+  "agreePrivacy": "隐私政策（必须）",
+  "agreeGuidelines": "社区准则（必须）",
+  "mustAgreeAll": "您必须同意所有条款才能开始。",
+
+  "permissionHeader": "需要权限",
+  "permissionSubtitle": "需要蓝牙权限",
+  "permissionDescription": "此应用通过蓝牙网状网络与附近的人交换紧急消息，无需网络。\n\n即使在地震、洪水或停电等灾难中，也可以与数百米内的人通信。",
+  "permBtScan": "蓝牙扫描",
+  "permBtScanDesc": "发现附近设备",
+  "permBtAdvertise": "蓝牙广播",
+  "permBtAdvertiseDesc": "向他人广播您的设备",
+  "permBtConnect": "蓝牙连接",
+  "permBtConnectDesc": "与附近设备通信",
+  "permNotification": "通知",
+  "permNotificationDesc": "后台网状连接维持通知（Android 13+）",
+  "permDeniedError": "蓝牙权限被拒绝。\n请在设置中手动允许权限。",
+
+  "blockedUsersTitle": "屏蔽用户管理",
+  "noBlockedUsersTitle": "没有屏蔽的用户",
+  "noBlockedUsersSubtitle": "屏蔽的用户将显示在这里",
+  "unblockTitle": "取消屏蔽",
+  "unblockContent": "取消对{nickname}的屏蔽？",
+  "@unblockContent": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "swipeToUnblockHint": "← 向左滑动以取消屏蔽",
+
+  "privacyPolicyTitle": "隐私政策",
+  "termsTitle": "服务条款",
+  "guidelinesTitle": "社区准则",
+  "legalFallbackTitle": "法律公告",
+
+  "reportDialogTitle": "举报消息",
+  "reportDialogSubtitle": "举报来自{nickname}的消息",
+  "@reportDialogSubtitle": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "reportReasonHint": "请选择举报原因",
+
+  "copyOption": "复制",
+  "reportOption": "举报",
+  "blockOption": "屏蔽",
+  "copiedToast": "已复制",
+
+  "deliverySending": "发送中",
+  "deliverySent": "已发送",
+  "deliveryDelivered": "已送达",
+  "deliveryRead": "已读",
+  "deliveryFailed": "发送失败",
+  "deliveryPartial": "部分送达",
+
+  "bleStatusSemantic": "蓝牙状态: {text}",
+  "@bleStatusSemantic": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "enableBluetooth": "请在设置中开启蓝牙",
+  "peersConnectedCount": "{count}人已连接",
+  "@peersConnectedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "bleStatusSearching": "搜索中...",
+  "bleStatusOff": "蓝牙已关闭",
+  "bleStatusPermRequired": "需要权限",
+  "bleStatusUnsupported": "不支持",
+  "bleStatusInitializing": "初始化中...",
+  "bleStatusIdle": "空闲",
+  "bleStatusError": "蓝牙错误",
+  "bleStatusErrorShort": "错误",
+
+  "signalVeryStrong": "信号非常强",
+  "signalStrong": "信号强",
+  "signalMedium": "信号中等",
+  "signalWeak": "信号弱",
+  "signalVeryWeak": "信号非常弱",
+
+  "peerSemantic": "{nickname}，{status}",
+  "@peerSemantic": {
+    "placeholders": {
+      "nickname": { "type": "String" },
+      "status": { "type": "String" }
+    }
+  },
+  "peerSemanticWithSignal": "{nickname}，{status}，信号{signal}",
+  "@peerSemanticWithSignal": {
+    "placeholders": {
+      "nickname": { "type": "String" },
+      "status": { "type": "String" },
+      "signal": { "type": "String" }
+    }
+  },
+
+  "closeBarrierLabel": "关闭",
+  "profileSemanticLabel": "{nickname}的个人资料",
+  "@profileSemanticLabel": {
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+
+  "noChannelsTitle": "暂无频道",
+  "noChannelsSubtitle": "点击+创建频道",
+  "reportSubmitted": "举报已提交。",
+  "saveFailed": "保存设置失败——请稍后重试",
+  "defaultNickname": "匿名用户",
+  "reportTypeProfanity": "脏话",
+  "reportTypeSpam": "垃圾信息",
+  "reportTypeThreat": "威胁",
+  "reportTypeIllegal": "违法内容",
+  "reportTypeOther": "其他"
+}

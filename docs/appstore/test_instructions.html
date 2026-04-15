@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>재난톡 — 테스트 가이드</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; max-width: 680px; margin: 40px auto; padding: 0 20px; color: #1a1a1a; line-height: 1.7; font-size: 14px; }
+  h1 { font-size: 22px; border-bottom: 2px solid #E53935; padding-bottom: 8px; margin-bottom: 24px; }
+  h2 { font-size: 16px; color: #E53935; margin-top: 28px; margin-bottom: 8px; }
+  .note { background: #FFF3E0; border-left: 4px solid #FF9800; padding: 12px 16px; margin: 16px 0; border-radius: 4px; font-size: 13px; }
+  .important { background: #FFEBEE; border-left: 4px solid #E53935; padding: 12px 16px; margin: 16px 0; border-radius: 4px; font-size: 13px; }
+  ol, ul { padding-left: 24px; }
+  li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
+  th { background: #f5f5f5; }
+  .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #ddd; font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+
+<h1>재난톡 — App Review Test Guide</h1>
+
+<div class="important">
+<strong>This app uses BLE mesh networking. Full testing requires 2+ physical devices.</strong><br>
+With 1 device, the app runs normally and displays a "searching for peers" state.
+</div>
+
+<h2>App Overview</h2>
+<p>Offline emergency messaging app using Bluetooth Low Energy mesh networking. No server, no internet, no login required. Built for disaster scenarios when cellular infrastructure fails.</p>
+
+<ul>
+  <li>No server — all data stays on-device</li>
+  <li>No sign-up — usable immediately after onboarding</li>
+  <li>End-to-end encryption via Noise Protocol XX</li>
+</ul>
+
+<h2>1-Device Test (Basic Functionality)</h2>
+<ol>
+  <li>Launch app → complete onboarding (intro, nickname, terms consent)</li>
+  <li>Bluetooth permission screen → tap "계속" (Continue)</li>
+  <li>Home screen shows channel list (Lobby, Emergency channel)</li>
+  <li>"Searching for Bluetooth devices" banner appears (normal with no peers nearby)</li>
+  <li>Create a channel via the + button</li>
+  <li>Settings: change nickname, toggle relay, view legal documents</li>
+  <li>Settings → Safety → "차단 사용자 관리" (blocked users) and "신고 내역 내보내기" (report export) are accessible</li>
+</ol>
+
+<h2>2-Device Test (Core Features)</h2>
+<ol>
+  <li>Launch on both devices, complete onboarding</li>
+  <li>Tap "계속" on the Bluetooth permission screen → devices auto-discover within 10 seconds</li>
+  <li>Peers tab shows connected user with nickname and signal strength</li>
+  <li>Send/receive messages in Lobby channel — bidirectional, real-time</li>
+  <li>Create a channel on Device A → appears on Device B with a "참여" (Join) button</li>
+  <li>SOS button → emergency alert with haptic feedback on the other device</li>
+</ol>
+
+<h2>DM Consent Test (Guideline 1.2 Compliance)</h2>
+<ol>
+  <li>On Device A: go to Peers tab → tap a connected peer → tap "DM 보내기" (Send DM)</li>
+  <li>Send a message from Device A</li>
+  <li>On Device B: a new "DM 요청" (DM Request) entry appears in the channel list</li>
+  <li>Tap the DM request → a consent dialog appears showing the sender's nickname and peer ID</li>
+  <li>Tap "수락" (Accept) → the chat opens and all messages from Device A are visible</li>
+  <li>Alternatively, tap "거절" (Decline) → the entry stays in the list as "거절됨" (Declined). Tap again to reconsider.</li>
+</ol>
+
+<h2>Safety Features Test</h2>
+<ol>
+  <li>Long-press any message → options to copy, report, or block the sender</li>
+  <li>Tap "신고" (Report) → select a report category (profanity, spam, threat, illegal, other)</li>
+  <li>Settings → "차단 사용자 관리" → view and unblock blocked users</li>
+  <li>Settings → "신고 내역 내보내기" → copies report history to clipboard for developer email submission</li>
+  <li>Send a message containing a Korean profanity → the word is automatically masked with ***</li>
+</ol>
+
+<h2>Bluetooth Permission Usage</h2>
+<table>
+  <tr><th>Permission</th><th>Purpose</th></tr>
+  <tr><td>Bluetooth Always</td><td>Scan for nearby devices and form mesh network</td></tr>
+  <tr><td>BLE Central (Background)</td><td>Receive messages and SOS alerts while backgrounded</td></tr>
+  <tr><td>BLE Peripheral (Background)</td><td>Relay messages to peers beyond direct range</td></tr>
+  <tr><td>Location (Optional)</td><td>Attach GPS coordinates to SOS rescue requests (user-initiated only)</td></tr>
+</table>
+
+<div class="note">
+<strong>Demo video attached</strong> showing 2-device BLE mesh communication, SOS alert, and DM consent flow.
+</div>
+
+<div class="footer">
+재난톡 v1.0.0 | Contact: contact@example.com
+</div>
+
+</body>
+</html>
