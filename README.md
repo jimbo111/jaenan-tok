@@ -17,6 +17,14 @@ JaenanTok lets nearby devices form a mesh network and exchange encrypted message
 | **Safety** | Keyword filter · block/report · relay opt-in |
 | **Multilingual** | 한국어 · English · 日本語 · 中文 |
 
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/home.PNG" width="30%" alt="Home — channels and peers" />
+  <img src="screenshots/emergency.PNG" width="30%" alt="Emergency channel with SOS" />
+  <img src="screenshots/settings.PNG" width="30%" alt="Settings" />
+</p>
+
 ## Tech Stack
 
 - **Flutter** — iOS 14+ / Android 8.0+
