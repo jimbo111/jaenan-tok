@@ -31,7 +31,7 @@ void main() {
       }
 
       final fpRate = falsePositives / 10000;
-      print('Bloom filter false positive rate: ${(fpRate * 100).toStringAsFixed(2)}%');
+      printOnFailure('Bloom filter false positive rate: ${(fpRate * 100).toStringAsFixed(2)}%');
       expect(fpRate, lessThan(0.02)); // Allow 2% margin
     });
 
@@ -53,7 +53,7 @@ void main() {
       bf.bulkAdd(items);
       sw.stop();
 
-      print('Bulk add 5000 items: ${sw.elapsedMilliseconds}ms');
+      printOnFailure('Bulk add 5000 items: ${sw.elapsedMilliseconds}ms');
       expect(sw.elapsedMilliseconds, lessThan(1000)); // Should be < 1s
     });
   });
@@ -127,7 +127,7 @@ void main() {
         if (limiter.allowRelay()) allowed++;
       }
 
-      print('Relays allowed out of 400: $allowed');
+      printOnFailure('Relays allowed out of 400: $allowed');
       expect(allowed, lessThanOrEqualTo(300)); // Budget is 300/min
     });
 
@@ -167,7 +167,7 @@ void main() {
       }
       sw.stop();
 
-      print('1000 filter checks: ${sw.elapsedMilliseconds}ms');
+      printOnFailure('1000 filter checks: ${sw.elapsedMilliseconds}ms');
       expect(sw.elapsedMilliseconds, lessThan(500));
     });
 
@@ -369,7 +369,7 @@ void main() {
       }
 
       sw.stop();
-      print('Sustained load test: ${sw.elapsedMilliseconds}ms');
+      printOnFailure('Sustained load test: ${sw.elapsedMilliseconds}ms');
       expect(sw.elapsedMilliseconds, lessThan(5000));
     });
   });

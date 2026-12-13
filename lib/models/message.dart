@@ -27,7 +27,9 @@ class MeshMessage {
   final String content;
   final DateTime timestamp;
   final String? recipientId;
-  DeliveryStatus deliveryStatus;
+  // Final so a status change replaces the message (see copyWith) instead of
+  // mutating an instance already handed to the UI in an earlier snapshot.
+  final DeliveryStatus deliveryStatus;
   final ContentType messageType;
 
   MeshMessage({

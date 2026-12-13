@@ -53,7 +53,12 @@ class MeshPacket {
   }
 
   /// 고유 메시지 식별자 (SHA256 해시)
-  String get messageId {
+  ///
+  /// Computed once and cached: the receive path reads it for both the dedup
+  /// check and the dedup mark, and every field it covers is final.
+  late final String messageId = _computeMessageId();
+
+  String _computeMessageId() {
     final data = BytesBuilder();
     data.addByte(type.value);
     data.add(senderId);
@@ -65,6 +70,12 @@ class MeshPacket {
 
   /// 패킷을 바이너리 데이터로 변환
   Uint8List? toBinaryData() {
+    // The header stores ttl in one byte and the payload length in two.
+    // Writing larger values would silently keep only the low bits and
+    // produce a packet that every receiver mis-parses.
+    if (ttl < 0 || ttl > 0xFF) return null;
+    if (payload.length > MeshConstants.maxPayloadSize) return null;
+
     final builder = BytesBuilder();
 
     builder.addByte(version);

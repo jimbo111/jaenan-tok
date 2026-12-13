@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 
@@ -13,47 +14,101 @@ class MessageDb {
 
   MessageDb._();
 
-  Database? _db;
+  /// Binds to an already-open database (tests use an in-memory one).
+  @visibleForTesting
+  MessageDb.forTesting(Database db) : _dbFuture = Future.value(db);
 
-  Future<Database> get database async {
-    if (_db != null) return _db!;
-    _db = await _initDb();
-    return _db!;
-  }
+  /// Schema version. v2 adds idx_messages_timestamp and
+  /// joined_channels.is_protected.
+  static const int schemaVersion = 2;
+
+  /// Rows kept on disk. Older messages are pruned each time the database is
+  /// opened so storage cannot grow without bound over months of relaying.
+  static const int maxStoredMessages = 50000;
+
+  // The future itself is cached, not its result, so concurrent first
+  // callers share one open instead of each opening its own connection.
+  Future<Database>? _dbFuture;
+
+  Future<Database> get database => _dbFuture ??= _initDb();
 
   Future<Database> _initDb() async {
-    final dbPath = await getDatabasesPath();
-    final path = p.join(dbPath, 'jaenan_tok_messages.db');
+    try {
+      final dbPath = await getDatabasesPath();
+      final path = p.join(dbPath, 'jaenan_tok_messages.db');
 
-    return openDatabase(
-      path,
-      version: 1,
-      onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE messages (
-            id TEXT PRIMARY KEY,
-            channel_id TEXT NOT NULL,
-            sender_id TEXT NOT NULL,
-            sender_nickname TEXT NOT NULL,
-            content TEXT NOT NULL,
-            timestamp INTEGER NOT NULL,
-            recipient_id TEXT,
-            delivery_status TEXT NOT NULL,
-            message_type TEXT NOT NULL
-          )
-        ''');
+      return await openDatabase(
+        path,
+        version: schemaVersion,
+        onCreate: createSchema,
+        onUpgrade: upgradeSchema,
+        onOpen: pruneOldMessages,
+      );
+    } catch (_) {
+      // Do not cache a failed open; let the next caller retry.
+      _dbFuture = null;
+      rethrow;
+    }
+  }
 
-        await db.execute('''
-          CREATE INDEX idx_messages_channel
-          ON messages(channel_id, timestamp DESC)
-        ''');
+  /// Creates the current schema on a fresh database.
+  @visibleForTesting
+  static Future<void> createSchema(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE messages (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        sender_id TEXT NOT NULL,
+        sender_nickname TEXT NOT NULL,
+        content TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        recipient_id TEXT,
+        delivery_status TEXT NOT NULL,
+        message_type TEXT NOT NULL
+      )
+    ''');
 
-        await db.execute('''
-          CREATE TABLE joined_channels (
-            channel_id TEXT PRIMARY KEY
-          )
-        ''');
-      },
+    await db.execute('''
+      CREATE INDEX idx_messages_channel
+      ON messages(channel_id, timestamp DESC)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_messages_timestamp ON messages(timestamp)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE joined_channels (
+        channel_id TEXT PRIMARY KEY,
+        is_protected INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+  }
+
+  /// Migrates an existing database without losing rows.
+  @visibleForTesting
+  static Future<void> upgradeSchema(
+      Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      // Startup loads the newest messages across all channels; without this
+      // index that query scans and sorts the whole table.
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp)');
+      // Rows from v1 predate the flag and default to unprotected, which is
+      // how v1 treated them.
+      await db.execute('ALTER TABLE joined_channels '
+          'ADD COLUMN is_protected INTEGER NOT NULL DEFAULT 0');
+    }
+  }
+
+  /// Deletes everything but the newest [maxStoredMessages] messages.
+  @visibleForTesting
+  static Future<void> pruneOldMessages(Database db,
+      {int keep = maxStoredMessages}) async {
+    await db.rawDelete(
+      'DELETE FROM messages WHERE id IN '
+      '(SELECT id FROM messages ORDER BY timestamp DESC LIMIT -1 OFFSET ?)',
+      [keep],
     );
   }
 
@@ -83,29 +138,31 @@ class MessageDb {
     await batch.commit(noResult: true);
   }
 
-  /// 특정 채널의 메시지 로드 (최신순)
+  /// 특정 채널의 메시지 로드 (최신 [limit]개, 오래된 것부터 정렬)
   Future<List<MeshMessage>> loadMessages(String channelId,
       {int limit = 200}) async {
     final db = await database;
+    // Select the newest rows, then flip to chronological order. Ordering
+    // ASC with LIMIT would return the oldest rows instead.
     final maps = await db.query(
       'messages',
       where: 'channel_id = ?',
       whereArgs: [channelId],
-      orderBy: 'timestamp ASC',
+      orderBy: 'timestamp DESC, rowid DESC',
       limit: limit,
     );
-    return maps.map(_messageFromMap).toList();
+    return maps.reversed.map(_messageFromMap).toList();
   }
 
-  /// 모든 메시지 로드 (앱 시작 시)
+  /// 모든 메시지 로드 (앱 시작 시) — 최신 [limit]개, 오래된 것부터 정렬
   Future<List<MeshMessage>> loadAllMessages({int limit = 1000}) async {
     final db = await database;
     final maps = await db.query(
       'messages',
-      orderBy: 'timestamp ASC',
+      orderBy: 'timestamp DESC, rowid DESC',
       limit: limit,
     );
-    return maps.map(_messageFromMap).toList();
+    return maps.reversed.map(_messageFromMap).toList();
   }
 
   /// 메시지 전달 상태 업데이트
@@ -129,21 +186,41 @@ class MessageDb {
   // -- 채널 영구 저장 --
 
   /// 참여 중인 채널 저장
-  Future<void> saveJoinedChannels(Set<String> channels) async {
+  ///
+  /// [protectedChannels] marks which of [channels] are password protected.
+  Future<void> saveJoinedChannels(Set<String> channels,
+      {Set<String> protectedChannels = const {}}) async {
+    // Snapshot before the first await: callers pass live sets that may
+    // change while the database opens.
+    final rows = [
+      for (final ch in channels)
+        {
+          'channel_id': ch,
+          'is_protected': protectedChannels.contains(ch) ? 1 : 0,
+        },
+    ];
     final db = await database;
-    await db.delete('joined_channels');
-    final batch = db.batch();
-    for (final ch in channels) {
-      batch.insert('joined_channels', {'channel_id': ch});
-    }
-    await batch.commit(noResult: true);
+    // One transaction: sqflite serializes transactions, so overlapping
+    // saves (join then leave in quick succession) cannot interleave their
+    // delete and inserts and leave a stale or failed write behind.
+    await db.transaction((txn) async {
+      await txn.delete('joined_channels');
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert('joined_channels', row);
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
-  /// 참여 중인 채널 로드
-  Future<Set<String>> loadJoinedChannels() async {
+  /// 참여 중인 채널 로드 — channelId → isProtected
+  Future<Map<String, bool>> loadJoinedChannels() async {
     final db = await database;
     final maps = await db.query('joined_channels');
-    return maps.map((m) => m['channel_id'] as String).toSet();
+    return {
+      for (final m in maps)
+        m['channel_id'] as String: (m['is_protected'] as int? ?? 0) != 0,
+    };
   }
 
   // -- 변환 헬퍼 --
@@ -179,7 +256,8 @@ class MessageDb {
 
   /// 데이터베이스 닫기
   Future<void> close() async {
-    await _db?.close();
-    _db = null;
+    final pending = _dbFuture;
+    _dbFuture = null;
+    if (pending != null) await (await pending).close();
   }
 }

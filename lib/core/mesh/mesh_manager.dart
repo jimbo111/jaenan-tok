@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import '../../models/message.dart';
 import '../../models/peer.dart';
 import '../../models/channel.dart';
@@ -70,10 +71,17 @@ class MeshManager implements BleMeshDelegate {
     MeshConstants.defaultChannel,
     emergencyChannelId,
   };
+  /// 참여 중인 채널 중 비밀번호로 보호된 채널
+  final Set<String> _protectedChannels = {};
   /// 다른 피어가 알려준 채널 (아직 참여하지 않은 채널 포함)
   final Map<String, bool> _discoveredChannels = {}; // channelId → isPasswordProtected
+  /// Upper bound on discovered channels. Announces are not rate limited, so
+  /// without a cap one peer could grow this map (and the home list) forever.
+  static const int _maxDiscoveredChannels = 100;
   BleMeshBluetoothState _bluetoothState = BleMeshBluetoothState.notDetermined;
   bool _isRunning = false;
+  Future<void>? _startFuture;
+  bool _restoredFromDb = false;
 
   List<MeshMessage> get messages => List.unmodifiable(_messages);
   List<MeshPeer> get connectedPeers => List.unmodifiable(_connectedPeers);
@@ -84,27 +92,49 @@ class MeshManager implements BleMeshDelegate {
   bool get isRunning => _isRunning;
 
   /// 메시 시작
-  Future<void> start() async {
+  ///
+  /// Concurrent callers share one start. Without this, a second call made
+  /// while the first is still awaiting would restore saved messages twice.
+  Future<void> start() {
+    return _startFuture ??= _start().catchError((Object e, StackTrace st) {
+      _startFuture = null; // allow a retry after a failed start
+      Error.throwWithStackTrace(e, st);
+    });
+  }
+
+  Future<void> _start() async {
     if (_isRunning) return;
     await identity.initialize();
     await BlockService.instance.initialize();
     await ReportService.instance.initialize();
     await DmConsentService.instance.initialize();
 
-    // 저장된 메시지 복원 (차단된 피어 메시지 제외)
-    final savedMessages = await _db.loadAllMessages();
-    if (savedMessages.isNotEmpty) {
-      final block = BlockService.instance;
-      _messages.addAll(savedMessages
-          .where((m) => !block.isBlocked(m.senderId)));
-      _trimMessages();
-    _messagesController.add(List.unmodifiable(List.of(_messages)));
-    }
+    if (!_restoredFromDb) {
+      _restoredFromDb = true;
+      // 저장된 메시지 복원 (차단된 피어 메시지 제외)
+      final savedMessages = await _db.loadAllMessages();
+      if (savedMessages.isNotEmpty) {
+        final block = BlockService.instance;
+        _messages.insertAll(0,
+            savedMessages.where((m) => !block.isBlocked(m.senderId)));
+        _trimMessages();
+        _emitMessages();
+      }
 
-    final savedChannels = await _db.loadJoinedChannels();
-    if (savedChannels.isNotEmpty) {
-      _joinedChannels.addAll(savedChannels);
-      _channelsController.add(_joinedChannels);
+      final savedChannels = await _db.loadJoinedChannels();
+      if (savedChannels.isNotEmpty) {
+        savedChannels.forEach((channelId, isProtected) {
+          if (isProtected) {
+            // Channel keys live only in memory. Rejoining a protected channel
+            // without its key would send plaintext into it, so offer it as a
+            // discovered channel and let the user re-enter the password.
+            _discoveredChannels[channelId] = true;
+          } else {
+            _joinedChannels.add(channelId);
+          }
+        });
+        _emitChannels();
+      }
     }
 
     // BLE 시작 — 시뮬레이터/미지원 기기에서는 실패해도 앱 계속 동작
@@ -151,8 +181,13 @@ class MeshManager implements BleMeshDelegate {
   void _announceAllChannels() {
     for (final channelId in _joinedChannels) {
       if (channelId == MeshConstants.defaultChannel ||
-          channelId == emergencyChannelId) continue;
-      _bleService.announceChannel(channelId);
+          channelId == emergencyChannelId) {
+        continue;
+      }
+      // Pass the real flag: the default (false) re-announced protected
+      // channels as open on every resume, and peers then dropped the lock.
+      _bleService.announceChannel(channelId,
+          isProtected: _protectedChannels.contains(channelId));
     }
   }
 
@@ -162,6 +197,7 @@ class MeshManager implements BleMeshDelegate {
     // Android: 포그라운드 서비스 중지
     await ForegroundTaskService.instance.stop();
     _isRunning = false;
+    _startFuture = null;
   }
 
   /// 채널에 브로드캐스트 메시지 전송
@@ -183,19 +219,14 @@ class MeshManager implements BleMeshDelegate {
     );
     _messages.add(message);
     _trimMessages();
-    _messagesController.add(List.unmodifiable(List.of(_messages)));
+    _emitMessages();
     _db.saveMessage(message);
 
     final success =
         await _bleService.sendMessage(filteredText, channelId: channel);
+    _setDeliveryStatus(
+        message.id, success ? DeliveryStatus.sent : DeliveryStatus.failed);
     if (!success) {
-      final idx = _messages.indexWhere((m) => m.id == message.id);
-      if (idx != -1) {
-        _messages[idx].deliveryStatus = DeliveryStatus.failed;
-        _trimMessages();
-    _messagesController.add(List.unmodifiable(List.of(_messages)));
-        _db.updateDeliveryStatus(message.id, DeliveryStatus.failed);
-      }
       _errorController.add('메시지 전송 실패');
       _clearError();
     }
@@ -235,20 +266,16 @@ class MeshManager implements BleMeshDelegate {
     );
     _messages.add(message);
     _trimMessages();
-    _messagesController.add(List.unmodifiable(List.of(_messages)));
+    _emitMessages();
     _db.saveMessage(message);
     final success = await _bleService.sendMessage(
       filteredText,
       toPeerId: toPeerId,
       channelId: channelId,
     );
+    _setDeliveryStatus(
+        message.id, success ? DeliveryStatus.sent : DeliveryStatus.failed);
     if (!success) {
-      final idx = _messages.indexWhere((m) => m.id == message.id);
-      if (idx != -1) {
-        _messages[idx].deliveryStatus = DeliveryStatus.failed;
-        _trimMessages();
-        _messagesController.add(List.unmodifiable(List.of(_messages)));
-      }
       _errorController.add('메시지 전송 실패');
       _clearError();
     }
@@ -260,22 +287,33 @@ class MeshManager implements BleMeshDelegate {
     final normalizedId =
         channelId.startsWith('#') ? channelId : '#$channelId';
 
+    // Without a key every send falls back to plaintext, so never join a
+    // channel known to be protected unless a password is supplied.
+    final knownProtected = _discoveredChannels[normalizedId] == true ||
+        _protectedChannels.contains(normalizedId);
+    if (password == null && knownProtected) return false;
+
     if (password != null) {
       final ok = await _encryption.deriveChannelKey(password, normalizedId);
       if (!ok) return false;
     }
 
-    // 발견 목록에서 원래 보호 여부를 보존
-    final wasProtected = _discoveredChannels[normalizedId] ?? (password != null);
+    // With a key our messages are encrypted, so the channel is protected.
+    final isProtected = password != null;
+    if (isProtected) {
+      _protectedChannels.add(normalizedId);
+    } else {
+      _protectedChannels.remove(normalizedId);
+    }
     _joinedChannels.add(normalizedId);
     _discoveredChannels.remove(normalizedId);
     _currentChannel = normalizedId;
-    _channelsController.add(_joinedChannels);
+    _emitChannels();
     _currentChannelController.add(_currentChannel);
-    _db.saveJoinedChannels(_joinedChannels);
+    _persistChannels();
 
-    // 다른 피어들에게 채널 존재를 알림 (원래 보호 상태 유지)
-    _bleService.announceChannel(normalizedId, isProtected: wasProtected);
+    // 다른 피어들에게 채널 존재를 알림 (보호 상태 포함)
+    _bleService.announceChannel(normalizedId, isProtected: isProtected);
 
     return true;
   }
@@ -290,13 +328,14 @@ class MeshManager implements BleMeshDelegate {
       return;
     }
     _joinedChannels.remove(normalizedId);
+    _protectedChannels.remove(normalizedId);
     _encryption.removeChannelKey(normalizedId);
     if (_currentChannel == normalizedId) {
       _currentChannel = MeshConstants.defaultChannel;
     }
-    _channelsController.add(_joinedChannels);
+    _emitChannels();
     _currentChannelController.add(_currentChannel);
-    _db.saveJoinedChannels(_joinedChannels);
+    _persistChannels();
   }
 
   /// 현재 채널 전환
@@ -319,19 +358,19 @@ class MeshManager implements BleMeshDelegate {
     // 차단된 피어의 메시지 드롭
     if (BlockService.instance.isBlocked(message.senderId)) return;
 
-    if (message.channelId == '@${identity.myPeerId}') {
-      message = message.copyWith(channelId: '@${message.senderId}');
+    final channelId = resolveIncomingChannel(
+      channelId: message.channelId,
+      senderId: message.senderId,
+      myPeerId: identity.myPeerId,
+      joinedChannels: _joinedChannels,
+    );
+    if (channelId == null) return;
+    if (channelId != message.channelId) {
+      message = message.copyWith(channelId: channelId);
     }
-    if (message.channelId.startsWith('@') &&
-        message.senderId != identity.myPeerId) {
+    if (channelId.startsWith('@') && message.senderId != identity.myPeerId) {
       DmConsentService.instance
           .registerPeer(message.senderId, message.senderNickname);
-    }
-
-    // 참여 중인 채널 또는 DM 채널의 메시지만 수신
-    if (!_joinedChannels.contains(message.channelId) &&
-        !message.channelId.startsWith('@')) {
-      return;
     }
 
     // 키워드 필터 적용 (유해 단어 마스킹)
@@ -342,7 +381,7 @@ class MeshManager implements BleMeshDelegate {
 
     _messages.add(filteredMessage);
     _trimMessages();
-    _messagesController.add(List.unmodifiable(List.of(_messages)));
+    _emitMessages();
     _db.saveMessage(filteredMessage);
 
     // SOS 감지 — 타인의 메시지에만 알림 ([SOS] 태그 또는 🆘 이모지)
@@ -394,9 +433,24 @@ class MeshManager implements BleMeshDelegate {
 
   @override
   void onChannelAnnounced(MeshChannel channel) {
-    if (_joinedChannels.contains(channel.id)) return;
-    _discoveredChannels[channel.id] = channel.isPasswordProtected;
-    _channelsController.add(_joinedChannels);
+    final id = channel.id;
+    // Every legitimate announce carries a '#' channel id (joinChannel
+    // normalizes it). Anything else, such as an '@peer' DM id, is dropped.
+    if (id.length < 2 || !id.startsWith('#')) return;
+    if (_joinedChannels.contains(id)) return;
+    // Remove and re-insert so the map stays ordered by last announce and
+    // the cap below evicts the stalest entry.
+    final previous = _discoveredChannels.remove(id);
+    // Sticky: a later announce that says "open" must not clear the lock.
+    // Otherwise any peer (or a name collision) could make a protected
+    // channel look open and invite users to join it without a password.
+    final isProtected = previous == true || channel.isPasswordProtected;
+    _discoveredChannels[id] = isProtected;
+    while (_discoveredChannels.length > _maxDiscoveredChannels) {
+      _discoveredChannels.remove(_discoveredChannels.keys.first);
+    }
+    // Only notify on a real change; repeat announces are frequent.
+    if (previous != isProtected) _emitChannels();
   }
 
   @override
@@ -417,9 +471,47 @@ class MeshManager implements BleMeshDelegate {
     );
     _messages.add(message);
     _trimMessages();
-    _messagesController.add(List.unmodifiable(List.of(_messages)));
+    _emitMessages();
     _db.saveMessage(message);
   }
+
+  /// Decides which local channel an incoming message belongs to, or null to
+  /// drop it.
+  ///
+  /// A DM always arrives on `@<myPeerId>` and is filed under `@<senderId>`.
+  /// Any other '@' channel is rejected: accepting it would let a third peer
+  /// inject messages into someone else's DM thread on this device.
+  @visibleForTesting
+  static String? resolveIncomingChannel({
+    required String channelId,
+    required String senderId,
+    required String myPeerId,
+    required Set<String> joinedChannels,
+  }) {
+    if (channelId.startsWith('@')) {
+      return channelId == '@$myPeerId' ? '@$senderId' : null;
+    }
+    return joinedChannels.contains(channelId) ? channelId : null;
+  }
+
+  /// Replaces the message rather than mutating it, so snapshots already
+  /// emitted to the UI stay unchanged, and persists the new status.
+  void _setDeliveryStatus(String messageId, DeliveryStatus status) {
+    final idx = _messages.indexWhere((m) => m.id == messageId);
+    if (idx != -1) {
+      _messages[idx] = _messages[idx].copyWith(deliveryStatus: status);
+      _emitMessages();
+    }
+    _db.updateDeliveryStatus(messageId, status);
+  }
+
+  void _emitMessages() => _messagesController.add(List.unmodifiable(_messages));
+
+  /// Emits a copy: listeners must not hold the live, mutable set.
+  void _emitChannels() => _channelsController.add(Set.unmodifiable(_joinedChannels));
+
+  void _persistChannels() => _db.saveJoinedChannels(_joinedChannels,
+      protectedChannels: _protectedChannels);
 
   void _clearError() {
     Future.delayed(const Duration(seconds: 3), () {
