@@ -46,3 +46,6 @@ app.*.map.json
 
 # App Store assets — screenshots stay in App Store Connect, not in git
 docs/appstore/재난톡/
+
+# Per-worktree plans
+tasks/todo.md
