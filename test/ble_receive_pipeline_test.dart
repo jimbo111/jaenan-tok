@@ -294,6 +294,83 @@ void main() {
       expect(delegate.messages.map((m) => m.content), ['genuine']);
     });
 
+    test('a forged copy held under an unannounced ID does not block the '
+        'genuine packet', () async {
+      final peer = await newPeer();
+      final attacker = await newPeer();
+      final packet = MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('genuine', 'lobby'),
+      );
+      // Same message id, attacker's signature, sender key not known yet.
+      await service.debugProcessPacket(await attacker.sign(packet));
+      await service.debugProcessPacket(await peer.sign(packet));
+      expect(delegate.messages, isEmpty);
+
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      expect(delegate.messages.map((m) => m.content), ['genuine']);
+    });
+
+    test('a held packet received on both paths is delivered once', () async {
+      final peer = await newPeer();
+      final packet = await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('both paths', 'lobby'),
+      ));
+      await Future.wait([
+        service.debugProcessPacket(packet, viaLink: peer.id),
+        service.debugProcessPacket(packet),
+      ]);
+
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      expect(delegate.messages.map((m) => m.content), ['both paths']);
+    });
+
+    test('a copy arriving after verified delivery is not delivered again',
+        () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      final packet = await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('once', 'lobby'),
+      ));
+      await service.debugProcessPacket(packet);
+      // Relayed copy (lower TTL) and a copy with a different signature.
+      await service.debugProcessPacket(packet.decrementTtl());
+      final other = await newPeer();
+      await service.debugProcessPacket(await other.sign(packet));
+
+      expect(delegate.messages.map((m) => m.content), ['once']);
+    });
+
+    test('a tampered copy carrying the genuine signature does not block the '
+        'genuine packet', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      final packet = await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('untampered', 'lobby'),
+      ));
+      // Same message id and signature, but a recipient was added: the
+      // signature covers the recipient, so this copy fails verification.
+      await service.debugProcessPacket(MeshPacket(
+        type: packet.type,
+        timestamp: packet.timestamp,
+        senderId: packet.senderId,
+        recipientId: IdentityService.instance.myPeerIdBytes,
+        payload: packet.payload,
+        signature: packet.signature,
+      ));
+      expect(delegate.messages, isEmpty);
+
+      await service.debugProcessPacket(packet);
+      expect(delegate.messages.map((m) => m.content), ['untampered']);
+    });
+
     test('plaintext broadcast carrying a DM channel ID is dropped', () async {
       final peer = await newPeer();
       await service.debugProcessPacket(await peer.sign(peer.announce()));

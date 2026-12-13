@@ -68,6 +68,20 @@ class MeshPacket {
     return hex.encode(hash.bytes);
   }
 
+  /// Identifier of this exact signed packet: every signed field plus the
+  /// signature. Two packets share it only if signature verification gives
+  /// the same result for both, so a forged or tampered copy (same
+  /// [messageId], different signature or recipient) gets its own id and
+  /// cannot stand in for the genuine packet in dedup.
+  late final String signedId = _computeSignedId();
+
+  String _computeSignedId() {
+    final data = BytesBuilder();
+    data.add(dataToSign);
+    if (signature != null) data.add(signature!);
+    return hex.encode(crypto_lib.sha256.convert(data.toBytes()).bytes);
+  }
+
   /// 패킷을 바이너리 데이터로 변환
   Uint8List? toBinaryData() {
     // The header stores ttl in one byte and the payload length in two.

@@ -42,13 +42,5 @@ void main() {
       }
       expect(dedup.isProcessed('keep'), isTrue);
     });
-
-    test('unmarkProcessed lets a later genuine copy through', () {
-      final dedup = DeduplicationService();
-      dedup.markProcessed('forged');
-      expect(dedup.isProcessed('forged'), isTrue);
-      dedup.unmarkProcessed('forged');
-      expect(dedup.isProcessed('forged'), isFalse);
-    });
   });
 }

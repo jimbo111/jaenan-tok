@@ -583,14 +583,7 @@ class BleMeshService {
     // looped-back announce would otherwise list this device as its own peer.
     if (sourcePeerId == IdentityService.instance.myPeerId) return;
 
-    // Step 1: duplicate check against the exact, insertion-ordered id map
-    // (capped at maxProcessedMessages, entries expire after one hour).
-    final messageId = packet.messageId;
-    if (_dedup.isProcessed(messageId)) return;
-    // 즉시 등록 — Central/Peripheral 양쪽 경로로 동시 수신 시 중복 방지
-    _dedup.markProcessed(messageId);
-
-    // Step 2: replay window. Dedup forgets ids after messageExpirySeconds, so
+    // Step 1: replay window. Dedup forgets ids after its retention time, so
     // a signed packet older than that could be replayed and delivered again.
     // Relays keep the original (signed) timestamp, so the sender's clock is
     // what is compared here. Announces apply their own, tighter window.
@@ -599,10 +592,23 @@ class BleMeshService {
       final ageMs = DateTime.now().millisecondsSinceEpoch - packet.timestamp;
       if (ageMs > MeshConstants.messageExpirySeconds * 1000 ||
           ageMs < -MeshConstants.timestampFutureTolerance * 1000) {
-        _dedup.unmarkProcessed(messageId);
         return;
       }
     }
+
+    // Step 2: duplicate check on two ids.
+    // - signedId names these exact signed bytes. It is marked right here,
+    //   synchronously before any await, so the same packet arriving on the
+    //   Central and Peripheral paths at once is processed (and relayed) once.
+    // - messageId does not cover the signature, so anyone can produce a
+    //   packet with a given messageId. It is marked only once a signature
+    //   has verified (_claimVerified); an unverified or forged copy can
+    //   therefore never make the genuine packet look like a duplicate.
+    if (_dedup.isProcessed(packet.signedId) ||
+        _dedup.isProcessed(packet.messageId)) {
+      return;
+    }
+    _dedup.markProcessed(packet.signedId);
 
     // Step 3: per-sender rate limit (battery-drain DoS). Handshake, announce
     // and leave packets are exempt.
@@ -638,17 +644,22 @@ class BleMeshService {
             data: packet.dataToSign,
             publicKey: signingKey,
           );
-          if (!valid) {
-            // The id does not cover the signature: forget it so a forged
-            // copy cannot block the genuine packet as a duplicate.
-            _dedup.unmarkProcessed(messageId);
-            return;
-          }
+          if (!valid || !_claimVerified(packet)) return;
           await _deliverVerified(packet, sourcePeerId);
         }
     }
 
     await _relay(packet, sourcePeerId, viaLink);
+  }
+
+  /// Records that [packet]'s signature verified. Returns false if another
+  /// verified packet with the same message id was already handled (the same
+  /// content under a second valid signature), in which case the caller must
+  /// not deliver or relay it. No await between the check and the mark.
+  bool _claimVerified(MeshPacket packet) {
+    if (_dedup.isProcessed(packet.messageId)) return false;
+    _dedup.markProcessed(packet.messageId);
+    return true;
   }
 
   /// Local handling of a packet whose signature has been verified against
@@ -697,7 +708,9 @@ class BleMeshService {
           data: h.packet.dataToSign,
           publicKey: signingKey,
         );
-        if (valid) await _deliverVerified(h.packet, peerId);
+        if (valid && _claimVerified(h.packet)) {
+          await _deliverVerified(h.packet, peerId);
+        }
       } catch (e) {
         _log('held packet from ${peerId.substring(0, peerId.length.clamp(0, 8))} dropped: $e');
       }
@@ -716,28 +729,19 @@ class BleMeshService {
         DateTime.now().millisecondsSinceEpoch / 1000.0 - packetTime;
     if (age < -MeshConstants.timestampFutureTolerance ||
         age >= MeshConstants.timestampMaxAge) {
-      _dedup.unmarkProcessed(packet.messageId);
       return false;
     }
 
     // announce 패킷 서명 검증 (공개키가 페이로드에 포함됨).
     // An unsigned announce is rejected: every shipped build signs it, and
     // accepting one lets anyone replace a peer's keys.
-    // On every reject the dedup mark is undone: the id does not cover the
-    // signature, so a tampered copy must not shadow the genuine announce.
-    if (packet.signature == null) {
-      _dedup.unmarkProcessed(packet.messageId);
-      return false;
-    }
+    if (packet.signature == null) return false;
     final valid = await IdentityService.instance.verifySignature(
       signature: packet.signature!,
       data: packet.dataToSign,
       publicKey: announce.signingPublicKey,
     );
-    if (!valid) {
-      _dedup.unmarkProcessed(packet.messageId);
-      return false; // 서명 검증 실패 — announce 드롭
-    }
+    if (!valid) return false; // 서명 검증 실패 — announce 드롭
 
     // Key pinning: a self-signed announce only proves possession of the key
     // it carries. While a peer is tracked, an announce for the same ID with
@@ -746,9 +750,9 @@ class BleMeshService {
     final pinnedKey = _activePeers[peerId]?.signingPublicKey;
     if (pinnedKey != null && !_bytesEqual(pinnedKey, announce.signingPublicKey)) {
       _log('announce for ${peerId.substring(0, peerId.length.clamp(0, 8))} with a different key — dropped');
-      _dedup.unmarkProcessed(packet.messageId);
       return false;
     }
+    if (!_claimVerified(packet)) return false;
 
     // Bind the peer ID to the link it arrived on only for the neighbor's own
     // announce. Relayed announces arrive on the same link but describe peers

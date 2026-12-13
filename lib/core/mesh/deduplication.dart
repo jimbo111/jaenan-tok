@@ -40,13 +40,6 @@ class DeduplicationService {
     }
   }
 
-  /// Forget an id. Call this when a packet fails verification (for example a
-  /// bad signature) so a forged copy cannot block the genuine packet that
-  /// shares its id.
-  void unmarkProcessed(String messageId) {
-    _processedMessages.remove(messageId);
-  }
-
   /// Evict oldest first, freeing 1000 slots at a time.
   void _evictOldMessages() {
     final removeCount =
