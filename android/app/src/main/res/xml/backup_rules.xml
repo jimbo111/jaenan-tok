@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower (android:fullBackupContent). Backup is already off
+     through android:allowBackup="false"; this keeps the key seeds
+     (SharedPreferences) and the message history (SQLite) out of any backup
+     even if that flag is ever changed or ignored. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="database" path="." />
+</full-backup-content>
