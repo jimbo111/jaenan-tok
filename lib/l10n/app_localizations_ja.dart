@@ -819,4 +819,13 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get findMeVolumeHintAndroid =>
       'サイレンはアラーム音量で再生されます。音が小さい場合は、サウンド設定でアラーム音量を上げてください。';
+
+  @override
+  String get sosDisplayLabel => 'SOS · 救助要請';
+
+  @override
+  String get sosDisplayNoLocation => 'SOS · 救助要請（位置情報なし）';
+
+  @override
+  String get locationDisplayLabel => '📍 現在地';
 }

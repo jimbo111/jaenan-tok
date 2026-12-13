@@ -815,4 +815,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get findMeVolumeHintAndroid => '警报声按闹钟音量播放。如果声音太小，请在声音设置中调高闹钟音量。';
+
+  @override
+  String get sosDisplayLabel => 'SOS · 求救';
+
+  @override
+  String get sosDisplayNoLocation => 'SOS · 求救（无法获取位置）';
+
+  @override
+  String get locationDisplayLabel => '📍 我的位置';
 }

@@ -373,5 +373,8 @@
   "findMeStop": "停止",
   "call119Action": "119番に電話",
   "call119Failed": "この端末では電話をかけられません。",
-  "findMeVolumeHintAndroid": "サイレンはアラーム音量で再生されます。音が小さい場合は、サウンド設定でアラーム音量を上げてください。"
+  "findMeVolumeHintAndroid": "サイレンはアラーム音量で再生されます。音が小さい場合は、サウンド設定でアラーム音量を上げてください。",
+  "sosDisplayLabel": "SOS · 救助要請",
+  "sosDisplayNoLocation": "SOS · 救助要請（位置情報なし）",
+  "locationDisplayLabel": "📍 現在地"
 }

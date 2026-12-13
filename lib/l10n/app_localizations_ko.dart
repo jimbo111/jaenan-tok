@@ -820,4 +820,13 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get findMeVolumeHintAndroid =>
       '사이렌은 알람 음량으로 재생됩니다. 소리가 작으면 소리 설정에서 알람 음량을 올려 주세요.';
+
+  @override
+  String get sosDisplayLabel => '[SOS] 구조 요청';
+
+  @override
+  String get sosDisplayNoLocation => '[SOS] 구조 요청 (위치 확인 불가)';
+
+  @override
+  String get locationDisplayLabel => '📍 내 위치';
 }

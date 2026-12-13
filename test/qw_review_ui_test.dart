@@ -210,7 +210,7 @@ void main() {
       )));
       final button = find.widgetWithText(OutlinedButton, 'Open in Maps');
       expect(button, findsOneWidget);
-      expect(tester.getTopLeft(button).dx, tester.getTopLeft(find.text(content)).dx);
+      expect(tester.getTopLeft(button).dx, tester.getTopLeft(find.textContaining('37.566535')).dx);
       expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
     });
   }

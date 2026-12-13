@@ -373,5 +373,8 @@
   "findMeStop": "Stop",
   "call119Action": "Call 119",
   "call119Failed": "This device can't place calls.",
-  "findMeVolumeHintAndroid": "The siren plays at your alarm volume. If it is quiet, raise the alarm volume in sound settings."
+  "findMeVolumeHintAndroid": "The siren plays at your alarm volume. If it is quiet, raise the alarm volume in sound settings.",
+  "sosDisplayLabel": "SOS · Rescue request",
+  "sosDisplayNoLocation": "SOS · Rescue request (location unavailable)",
+  "locationDisplayLabel": "📍 My location"
 }

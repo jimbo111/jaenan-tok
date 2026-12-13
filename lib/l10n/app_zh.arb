@@ -373,5 +373,8 @@
   "findMeStop": "停止",
   "call119Action": "拨打119",
   "call119Failed": "此设备无法拨打电话。",
-  "findMeVolumeHintAndroid": "警报声按闹钟音量播放。如果声音太小，请在声音设置中调高闹钟音量。"
+  "findMeVolumeHintAndroid": "警报声按闹钟音量播放。如果声音太小，请在声音设置中调高闹钟音量。",
+  "sosDisplayLabel": "SOS · 求救",
+  "sosDisplayNoLocation": "SOS · 求救（无法获取位置）",
+  "locationDisplayLabel": "📍 我的位置"
 }

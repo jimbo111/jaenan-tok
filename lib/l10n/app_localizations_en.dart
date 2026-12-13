@@ -843,4 +843,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get findMeVolumeHintAndroid =>
       'The siren plays at your alarm volume. If it is quiet, raise the alarm volume in sound settings.';
+
+  @override
+  String get sosDisplayLabel => 'SOS · Rescue request';
+
+  @override
+  String get sosDisplayNoLocation =>
+      'SOS · Rescue request (location unavailable)';
+
+  @override
+  String get locationDisplayLabel => '📍 My location';
 }

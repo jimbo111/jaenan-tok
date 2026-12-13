@@ -40,6 +40,8 @@ class MessageBubble extends StatelessWidget {
     final contentColor = isMe ? colors.onPrimary : colors.onSurface;
     // SOS and location messages carry coordinates as plain text.
     final point = parseGeoPoint(message.content);
+    // Shown in the UI language; copy and the map use the content as sent.
+    final displayText = messageDisplayText(message, l);
 
     // The menu is otherwise reachable only by a long press, which a screen
     // reader user has no way to discover. The custom action lists it in the
@@ -141,7 +143,7 @@ class MessageBubble extends StatelessWidget {
                         children: [
                           if (point == null)
                             Text(
-                              message.content,
+                              displayText,
                               style: JTextStyle.bodyLarge.copyWith(
                                 color: contentColor,
                               ),
@@ -154,7 +156,7 @@ class MessageBubble extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  message.content,
+                                  displayText,
                                   style: JTextStyle.bodyLarge.copyWith(
                                     color: contentColor,
                                   ),
