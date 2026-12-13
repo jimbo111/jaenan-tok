@@ -113,6 +113,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get invalidChannelName => 'Invalid channel name';
 
   @override
+  String get channelProtectedNeedsPassword =>
+      'This channel is password-protected. Enter its password to join.';
+
+  @override
+  String get channelJoinFailed =>
+      'Could not join the channel — please try again';
+
+  @override
   String get sosDrawerTitle => 'SOS Rescue Request';
 
   @override
@@ -235,6 +243,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messageInputHint => 'Type a message...';
+
+  @override
+  String get sendMessageTooltip => 'Send message';
 
   @override
   String get blockUserTitle => 'Block User';
@@ -735,6 +746,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get saveFailed => 'Failed to save settings — please try again later';
+
+  @override
+  String get dataDeleteFailed => 'Could not delete all data — please try again';
 
   @override
   String get defaultNickname => 'Anonymous';

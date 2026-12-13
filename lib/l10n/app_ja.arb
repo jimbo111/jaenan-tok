@@ -44,6 +44,8 @@
   "channelNameHint": "チャンネル名を入力",
   "channelPasswordHint": "パスワード（任意）",
   "invalidChannelName": "使用できないチャンネル名です",
+  "channelProtectedNeedsPassword": "このチャンネルはパスワードで保護されています。パスワードを入力して参加してください",
+  "channelJoinFailed": "チャンネルに参加できませんでした。もう一度お試しください",
 
   "sosDrawerTitle": "SOS救助要請",
   "sosDrawerDescription": "緊急チャンネルに救助要請と現在地を送信します。近くのユーザーに即座に伝わります。",
@@ -94,6 +96,7 @@
   "quickMsgSafe": "✅ 安全です",
 
   "messageInputHint": "メッセージを入力...",
+  "sendMessageTooltip": "メッセージを送信",
   "blockUserTitle": "ユーザーをブロック",
   "blockUserContent": "{nickname}をブロックしますか？\nこのユーザーのメッセージは表示されなくなります。",
   "@blockUserContent": {
@@ -342,6 +345,7 @@
   "noChannelsSubtitle": "+ をタップしてチャンネルを作成してください",
   "reportSubmitted": "報告が受け付けられました。",
   "saveFailed": "設定の保存に失敗しました — しばらくしてから再試行してください",
+  "dataDeleteFailed": "データをすべて削除できませんでした。もう一度お試しください",
   "defaultNickname": "匿名ユーザー",
   "reportTypeProfanity": "暴言",
   "reportTypeSpam": "スパム",

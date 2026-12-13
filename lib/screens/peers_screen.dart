@@ -66,10 +66,14 @@ class PeersScreen extends ConsumerWidget {
             color: colorScheme.primary,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
+              // Clears the SOS FAB so the last peer's signal icon stays
+              // visible and tappable.
+              padding: const EdgeInsets.only(bottom: 88),
               itemCount: peers.length,
               itemBuilder: (context, index) {
                 final peer = peers[index];
                 return PeerTile(
+                  key: ValueKey(peer.id),
                   peer: peer,
                   onTap: () => _showPeerInfo(context, peer, ref),
                 );
@@ -94,12 +98,15 @@ class PeersScreen extends ConsumerWidget {
           children: [
             Text(
               peer.nickname,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: JTextStyle.displayMedium,
             ),
             const SizedBox(height: JSpacing.md),
             _infoRow(ctx, l.peerStatusLabel, peer.isConnected ? l.peerConnected : l.peerDisconnected),
             if (peer.signalStrength != null)
-              _infoRow(ctx, l.signalStrengthLabel, peer.signalStrength!.label),
+              _infoRow(ctx, l.signalStrengthLabel,
+                  _signalLabel(l, peer.signalStrength!)),
             if (peer.estimatedDistance != null)
               _infoRow(ctx,
                   l.estimatedDistanceLabel, '${peer.estimatedDistance!.toStringAsFixed(1)}m'),
@@ -113,16 +120,29 @@ class PeersScreen extends ConsumerWidget {
     );
   }
 
+  /// Localized signal label. `SignalStrength.label` is Korean-only model
+  /// text and must not reach the UI in other locales.
+  String _signalLabel(AppLocalizations l, SignalStrength strength) {
+    return switch (strength) {
+      SignalStrength.excellent => l.signalVeryStrong,
+      SignalStrength.good => l.signalStrong,
+      SignalStrength.fair => l.signalMedium,
+      SignalStrength.weak => l.signalWeak,
+      SignalStrength.veryWeak => l.signalVeryWeak,
+    };
+  }
+
   Widget _infoRow(BuildContext context, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: JSpacing.xs),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ConstrainedBox with minWidth keeps label column aligned without
-          // forcing a fixed width that clips translated/longer label strings.
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 80),
-            child: IntrinsicWidth(
+          // minWidth keeps the label column aligned; Flexible lets a long
+          // translated label wrap instead of overflowing at large font sizes.
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 80),
               child: Text(
                 label,
                 style: JTextStyle.bodyMedium.copyWith(
@@ -132,6 +152,8 @@ class PeersScreen extends ConsumerWidget {
               ),
             ),
           ),
+          // Labels wider than the minimum used to touch the value.
+          const SizedBox(width: JSpacing.md),
           Expanded(
             child: Text(
               value,
@@ -167,13 +189,11 @@ class _DmButtonState extends State<_DmButton> {
           widget.peer.id, widget.peer.nickname);
       await DmConsentService.instance.accept(widget.peer.id);
       if (!mounted) return;
-      Navigator.pop(context);
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ChatScreen(channelId: '@${widget.peer.id}'),
-        ),
-      );
+      // Resolve the navigator once: after pop() this sheet's context is
+      // on its way out and must not be used for another lookup.
+      final navigator = Navigator.of(context);
+      navigator.pop();
+      navigator.push(ChatScreen.route('@${widget.peer.id}'));
     } catch (_) {
       // SharedPreferences I/O 실패 등으로 consent 저장이 실패한 경우.
       // 사용자에게 피드백을 주고 시트는 그대로 두어 재시도 가능하게 한다.

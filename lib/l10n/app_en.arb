@@ -44,6 +44,8 @@
   "channelNameHint": "Enter channel name",
   "channelPasswordHint": "Password (optional)",
   "invalidChannelName": "Invalid channel name",
+  "channelProtectedNeedsPassword": "This channel is password-protected. Enter its password to join.",
+  "channelJoinFailed": "Could not join the channel — please try again",
 
   "sosDrawerTitle": "SOS Rescue Request",
   "sosDrawerDescription": "Sends a rescue request and your current GPS location to the emergency channel. Broadcasts instantly to nearby users.",
@@ -94,6 +96,7 @@
   "quickMsgSafe": "✅ I am safe",
 
   "messageInputHint": "Type a message...",
+  "sendMessageTooltip": "Send message",
   "blockUserTitle": "Block User",
   "blockUserContent": "Block {nickname}?\nYou will no longer see messages from this user.",
   "@blockUserContent": {
@@ -342,6 +345,7 @@
   "noChannelsSubtitle": "Tap + to create a channel",
   "reportSubmitted": "Report submitted.",
   "saveFailed": "Failed to save settings — please try again later",
+  "dataDeleteFailed": "Could not delete all data — please try again",
   "defaultNickname": "Anonymous",
   "reportTypeProfanity": "Profanity",
   "reportTypeSpam": "Spam",

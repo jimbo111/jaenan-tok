@@ -70,6 +70,12 @@ class _AppShellState extends ConsumerState<_AppShell>
     with WidgetsBindingObserver {
   StreamSubscription<MeshMessage>? _sosSub;
 
+  /// Last alert time per sender — a sender who taps SOS repeatedly, or a
+  /// burst of SOS messages, must not stack toasts and haptic loops.
+  final Map<String, DateTime> _lastSosAlertAt = {};
+  static const _sosAlertCooldown = Duration(seconds: 15);
+  bool _sosHapticsRunning = false;
+
   @override
   void initState() {
     super.initState();
@@ -101,15 +107,33 @@ class _AppShellState extends ConsumerState<_AppShell>
   Future<void> _onSosReceived(MeshMessage message) async {
     if (!mounted) return;
 
-    // HapticFeedback 3회 (200ms 간격)
-    HapticFeedback.heavyImpact();
-    await Future.delayed(const Duration(milliseconds: 200));
-    HapticFeedback.heavyImpact();
-    await Future.delayed(const Duration(milliseconds: 200));
-    HapticFeedback.heavyImpact();
+    final now = DateTime.now();
+    final lastAlert = _lastSosAlertAt[message.senderId];
+    if (lastAlert != null && now.difference(lastAlert) < _sosAlertCooldown) {
+      return;
+    }
+    _lastSosAlertAt
+      ..removeWhere((_, at) => now.difference(at) >= _sosAlertCooldown)
+      ..[message.senderId] = now;
 
-    if (!mounted) return;
+    // Show the alert first; the haptic pattern must not delay it.
+    _showSosToast(message);
 
+    if (_sosHapticsRunning) return;
+    _sosHapticsRunning = true;
+    try {
+      // HapticFeedback 3회 (200ms 간격)
+      HapticFeedback.heavyImpact();
+      await Future.delayed(const Duration(milliseconds: 200));
+      HapticFeedback.heavyImpact();
+      await Future.delayed(const Duration(milliseconds: 200));
+      HapticFeedback.heavyImpact();
+    } finally {
+      _sosHapticsRunning = false;
+    }
+  }
+
+  void _showSosToast(MeshMessage message) {
     final l = AppLocalizations.of(context)!;
     JaenanToast.show(
       context,
@@ -125,22 +149,14 @@ class _AppShellState extends ConsumerState<_AppShell>
   void _navigateToChannel(String channelId) {
     final nav = appNavigatorKey.currentState;
     if (nav == null) return;
-    nav.push(
-      PageRouteBuilder(
-        pageBuilder: (_, animation, _) => ChatScreen(channelId: channelId),
-        transitionsBuilder: (_, animation, _, child) => SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.15),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          )),
-          child: FadeTransition(opacity: animation, child: child),
-        ),
-        transitionDuration: JDuration.normal,
-      ),
-    );
+    // Already looking at this channel: do not stack a second copy of it.
+    String? topRouteName;
+    nav.popUntil((route) {
+      topRouteName = route.settings.name;
+      return true;
+    });
+    if (topRouteName == ChatScreen.routeName(channelId)) return;
+    nav.push(ChatScreen.route(channelId));
   }
 
   @override
@@ -153,7 +169,10 @@ class _AppShellState extends ConsumerState<_AppShell>
 
     // AsyncError 처리 — SharedPreferences 오류 시 재시도 (온보딩 화면 잘못 표시 방지)
     if (onboardingAsync.hasError) {
-      return _ErrorScreen(error: AppLocalizations.of(context)!.loadSettingsError);
+      return _ErrorScreen(
+        error: AppLocalizations.of(context)!.loadSettingsError,
+        onRetry: () => ref.invalidate(onboardingCompleteProvider),
+      );
     }
 
     final onboardingComplete = onboardingAsync.valueOrNull ?? false;
@@ -170,7 +189,10 @@ class _AppShellState extends ConsumerState<_AppShell>
     return initAsync.when(
       data: (_) => const HomeScreen(),
       loading: () => const _LoadingScreen(),
-      error: (error, _) => _ErrorScreen(error: error.toString()),
+      error: (error, _) => _ErrorScreen(
+        error: error.toString(),
+        onRetry: () => ref.invalidate(meshInitProvider),
+      ),
     );
   }
 }
@@ -228,21 +250,26 @@ class _LoadingScreen extends StatelessWidget {
   }
 }
 
-class _ErrorScreen extends ConsumerWidget {
+class _ErrorScreen extends StatelessWidget {
   final String error;
-  const _ErrorScreen({required this.error});
+
+  /// Re-runs whichever step failed (settings load or mesh start).
+  final VoidCallback onRetry;
+  const _ErrorScreen({required this.error, required this.onRetry});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context)!;
 
     return Scaffold(
-      body: Center(
-        child: Padding(
+      body: SafeArea(
+        child: Center(
+        // Scrollable: a raw exception text can be many lines long.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(JSpacing.xxxl),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.error_outline, size: JSpacing.massive,
                   color: colors.error),
@@ -263,12 +290,13 @@ class _ErrorScreen extends ConsumerWidget {
               ),
               const SizedBox(height: JSpacing.xxl),
               FilledButton.icon(
-                onPressed: () => ref.invalidate(meshInitProvider),
+                onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
                 label: Text(l.retry),
               ),
             ],
           ),
+        ),
         ),
       ),
     );

@@ -113,6 +113,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get invalidChannelName => '使用できないチャンネル名です';
 
   @override
+  String get channelProtectedNeedsPassword =>
+      'このチャンネルはパスワードで保護されています。パスワードを入力して参加してください';
+
+  @override
+  String get channelJoinFailed => 'チャンネルに参加できませんでした。もう一度お試しください';
+
+  @override
   String get sosDrawerTitle => 'SOS救助要請';
 
   @override
@@ -227,6 +234,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get messageInputHint => 'メッセージを入力...';
+
+  @override
+  String get sendMessageTooltip => 'メッセージを送信';
 
   @override
   String get blockUserTitle => 'ユーザーをブロック';
@@ -716,6 +726,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get saveFailed => '設定の保存に失敗しました — しばらくしてから再試行してください';
+
+  @override
+  String get dataDeleteFailed => 'データをすべて削除できませんでした。もう一度お試しください';
 
   @override
   String get defaultNickname => '匿名ユーザー';

@@ -45,7 +45,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         centerTitle: false,
         actions: [
-          const BleStatusIndicator(),
+          // Scale the pill down rather than overflow the toolbar when a
+          // large font size makes it wider than the space next to the title.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 168),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: BleStatusIndicator(),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: l.settingsTooltip,
@@ -61,11 +69,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const SizedBox(width: JSpacing.xs),
         ],
       ),
+      // IndexedStack keeps the hidden tab's animations ticking (peers-tab
+      // scanning spinner); TickerMode stops them while the tab is not shown.
       body: IndexedStack(
         index: _currentIndex,
-        children: const [
-          _ChannelListView(),
-          PeersScreen(),
+        children: [
+          TickerMode(
+            enabled: _currentIndex == 0,
+            child: const _ChannelListView(),
+          ),
+          TickerMode(
+            enabled: _currentIndex == 1,
+            child: const PeersScreen(),
+          ),
         ],
       ),
       floatingActionButton: _buildFabs(colorScheme),
@@ -144,64 +160,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _showCreateChannelDialog(BuildContext context) {
-    final nameController = TextEditingController();
-    final passwordController = TextEditingController();
-    final l = AppLocalizations.of(context)!;
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l.createChannelTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: InputDecoration(
-                hintText: l.channelNameHint,
-                prefixText: '#',
-              ),
-              autofocus: true,
-            ),
-            const SizedBox(height: JSpacing.md),
-            TextField(
-              controller: passwordController,
-              decoration: InputDecoration(
-                hintText: l.channelPasswordHint,
-                prefixIcon: const Icon(Icons.lock_outline),
-              ),
-              obscureText: true,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              final name = nameController.text.trim();
-              if (name.isEmpty) return;
-              // 예약어 및 특수 접두사 방지
-              final lower = name.toLowerCase();
-              if (lower == 'lobby' || lower == '긴급' ||
-                  name.startsWith('@') || name.startsWith('#')) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(content: Text(l.invalidChannelName)),
-                );
-                return;
-              }
-              final password = passwordController.text;
-              ref.read(meshManagerProvider).joinChannel(
-                    name,
-                    password: password.isNotEmpty ? password : null,
-                  );
-              Navigator.pop(ctx);
-            },
-            child: Text(l.create),
-          ),
-        ],
-      ),
+      builder: (_) => const _CreateChannelDialog(),
     );
   }
 
@@ -416,9 +377,11 @@ class _ChannelListView extends ConsumerWidget {
     }
 
     return ListView.builder(
+      // Bottom inset clears the stacked FABs (mini 40 + gap 12 + SOS 56 +
+      // margin 16) so the last rows' join buttons are never covered.
       padding: const EdgeInsets.only(
         top: JSpacing.xs,
-        bottom: JSpacing.massive,
+        bottom: 140,
       ),
       itemCount: rows.length,
       itemBuilder: (context, index) {
@@ -427,6 +390,7 @@ class _ChannelListView extends ConsumerWidget {
         if (row is _HeaderRow) {
           return _SectionHeader(row.title);
         }
+
 
         final channelRow = row as _ChannelRow;
         final item = channelRow.item;
@@ -478,40 +442,36 @@ class _ChannelListView extends ConsumerWidget {
           subtitleText = l.privateChannelSubtitle;
         }
 
-        // 참여 중인 채널은 마지막 메시지 내용으로 덮어씀
-        Widget subtitleWidget;
-        if (!isDiscovered) {
-          final channelMessages =
-              ref.watch(channelMessagesProvider(channelId));
-          if (channelMessages.isNotEmpty) {
-            final lastMsg = channelMessages.last;
-            subtitleWidget = Text(
-              lastMsg.content,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: JTextStyle.bodySmall.copyWith(
-                color: theme.colorScheme.onSurface
-                    .withValues(alpha: JOpacity.secondary),
-              ),
-            );
-          } else {
-            subtitleWidget = Text(
-              subtitleText,
-              style: JTextStyle.caption.copyWith(
-                color: theme.colorScheme.onSurface
-                    .withValues(alpha: JOpacity.hint),
-              ),
-            );
-          }
-        } else {
-          subtitleWidget = Text(
-            subtitleText,
-            style: JTextStyle.caption.copyWith(
-              color: theme.colorScheme.onSurface
-                  .withValues(alpha: JOpacity.hint),
-            ),
-          );
-        }
+        final hintSubtitle = Text(
+          subtitleText,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: JTextStyle.caption.copyWith(
+            color:
+                theme.colorScheme.onSurface.withValues(alpha: JOpacity.hint),
+          ),
+        );
+
+        // 참여 중인 채널은 마지막 메시지 내용으로 덮어씀.
+        // Scoped Consumer: a new message rebuilds only this row's subtitle.
+        final Widget subtitleWidget = isDiscovered
+            ? hintSubtitle
+            : Consumer(
+                builder: (context, ref, _) {
+                  final preview = ref
+                      .watch(channelLastMessagePreviewProvider(channelId));
+                  if (preview == null) return hintSubtitle;
+                  return Text(
+                    preview,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: JTextStyle.bodySmall.copyWith(
+                      color: theme.colorScheme.onSurface
+                          .withValues(alpha: JOpacity.secondary),
+                    ),
+                  );
+                },
+              );
 
         // 다음 행이 헤더이거나 마지막 행이면 구분선 없음
         final bool showDivider = () {
@@ -521,6 +481,7 @@ class _ChannelListView extends ConsumerWidget {
         }();
 
         return Column(
+          key: ValueKey(channelId),
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
@@ -538,80 +499,16 @@ class _ChannelListView extends ConsumerWidget {
               ),
               subtitle: subtitleWidget,
               trailing: isDiscovered
-                  ? FilledButton.tonalIcon(
-                      onPressed: () async {
-                        if (item.isProtected) {
-                          // 비밀번호 입력 다이얼로그
-                          final pwController = TextEditingController();
-                          final password = await showDialog<String>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: Text(l.channelPasswordTitle),
-                              content: TextField(
-                                controller: pwController,
-                                obscureText: true,
-                                decoration: InputDecoration(
-                                  hintText: l.enterPasswordHint,
-                                  prefixIcon: const Icon(Icons.lock_outline),
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: Text(l.cancel),
-                                ),
-                                FilledButton(
-                                  onPressed: () =>
-                                      Navigator.pop(ctx, pwController.text),
-                                  child: Text(l.join),
-                                ),
-                              ],
-                            ),
-                          );
-                          pwController.dispose();
-                          if (password == null || password.isEmpty) return;
-                          await ref
-                              .read(meshManagerProvider)
-                              .joinChannel(channelId, password: password);
-                        } else {
-                          await ref
-                              .read(meshManagerProvider)
-                              .joinChannel(channelId);
-                        }
-                      },
-                      icon: item.isProtected
-                          ? const Icon(Icons.lock_outline, size: JIconSize.sm)
-                          : const SizedBox.shrink(),
-                      label: Text(l.join),
+                  ? _JoinChannelButton(
+                      channelId: channelId,
+                      isProtected: item.isProtected,
                     )
                   : const Icon(Icons.chevron_right),
               onTap: isDiscovered
                   ? null
                   : () {
                       ref.read(meshManagerProvider).switchChannel(channelId);
-                      Navigator.push(
-                        context,
-                        PageRouteBuilder(
-                          pageBuilder: (context, animation, secondary) =>
-                              ChatScreen(channelId: channelId),
-                          transitionsBuilder:
-                              (context, animation, secondary, child) =>
-                                  SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.15),
-                              end: Offset.zero,
-                            ).animate(CurvedAnimation(
-                              parent: animation,
-                              curve: Curves.easeOutCubic,
-                            )),
-                            child: FadeTransition(
-                              opacity: animation,
-                              child: child,
-                            ),
-                          ),
-                          transitionDuration: JDuration.normal,
-                        ),
-                      );
+                      Navigator.push(context, ChatScreen.route(channelId));
                     },
               onLongPress: canLeave
                   ? () => showLeaveChannelDialog(context, ref, channelId)
@@ -623,6 +520,281 @@ class _ChannelListView extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 채널 생성 / 참여 다이얼로그
+// ---------------------------------------------------------------------------
+
+/// Longest channel name the create dialog accepts. The name travels in
+/// every channel announce and message packet, so it has to stay short.
+const int _kMaxChannelNameLength = 32;
+
+/// 채널 생성 다이얼로그 — joins the channel itself and closes on success.
+///
+/// A widget (not an inline builder) so the controllers are disposed with the
+/// dialog and errors are shown inside it; a SnackBar would sit behind the
+/// dialog barrier. The join runs here so a refusal keeps the dialog open
+/// with what the user typed.
+class _CreateChannelDialog extends ConsumerStatefulWidget {
+  const _CreateChannelDialog();
+
+  @override
+  ConsumerState<_CreateChannelDialog> createState() =>
+      _CreateChannelDialogState();
+}
+
+/// Why the create dialog could not join, shown under the matching field.
+enum _CreateChannelError { invalidName, needsPassword, joinFailed }
+
+class _CreateChannelDialogState extends ConsumerState<_CreateChannelDialog> {
+  final _nameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  _CreateChannelError? _error;
+  bool _joining = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_joining) return;
+    final name = _nameController.text.trim();
+    if (name.isEmpty) return;
+    // 예약어 및 특수 접두사 방지
+    final lower = name.toLowerCase();
+    if (lower == 'lobby' ||
+        lower == '긴급' ||
+        name.startsWith('@') ||
+        name.startsWith('#')) {
+      setState(() => _error = _CreateChannelError.invalidName);
+      return;
+    }
+    final typed = _passwordController.text;
+    final password = typed.isNotEmpty ? typed : null;
+
+    setState(() {
+      _joining = true;
+      _error = null;
+    });
+    var joined = false;
+    try {
+      joined = await ref
+          .read(meshManagerProvider)
+          .joinChannel(name, password: password);
+    } catch (_) {
+      joined = false;
+    }
+    if (!mounted) return;
+    if (joined) {
+      Navigator.pop(context);
+      return;
+    }
+    // joinChannel refuses a channel known to be protected when no password
+    // is given (joining keyless would send plaintext). With a password, a
+    // refusal means the key could not be derived.
+    setState(() {
+      _joining = false;
+      _error = password == null
+          ? _CreateChannelError.needsPassword
+          : _CreateChannelError.joinFailed;
+    });
+  }
+
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l.createChannelTitle),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameController,
+            maxLength: _kMaxChannelNameLength,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              hintText: l.channelNameHint,
+              prefixText: '#',
+              counterText: '',
+              errorText: _error == _CreateChannelError.invalidName
+                  ? l.invalidChannelName
+                  : null,
+            ),
+            autofocus: true,
+            onChanged: (_) => _clearError(),
+          ),
+          const SizedBox(height: JSpacing.md),
+          TextField(
+            controller: _passwordController,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              hintText: l.channelPasswordHint,
+              prefixIcon: const Icon(Icons.lock_outline),
+              errorMaxLines: 3,
+              errorText: switch (_error) {
+                _CreateChannelError.needsPassword =>
+                  l.channelProtectedNeedsPassword,
+                _CreateChannelError.joinFailed => l.channelJoinFailed,
+                _ => null,
+              },
+            ),
+            obscureText: true,
+            onChanged: (_) => _clearError(),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        // Disabled until a name is typed and while a join is in flight,
+        // instead of silently ignoring taps.
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _nameController,
+          builder: (context, value, _) => FilledButton(
+            onPressed:
+                _joining || value.text.trim().isEmpty ? null : _submit,
+            child: Text(l.create),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 비밀번호 입력 다이얼로그 — pops the entered password or null on cancel.
+///
+/// Owns its controller: disposing it right after `showDialog` returns hit
+/// the TextField while the dialog was still animating out.
+class _ChannelPasswordDialog extends StatefulWidget {
+  const _ChannelPasswordDialog();
+
+  @override
+  State<_ChannelPasswordDialog> createState() => _ChannelPasswordDialogState();
+}
+
+class _ChannelPasswordDialogState extends State<_ChannelPasswordDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_controller.text.isEmpty) return;
+    Navigator.pop(context, _controller.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l.channelPasswordTitle),
+      content: TextField(
+        controller: _controller,
+        obscureText: true,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          hintText: l.enterPasswordHint,
+          prefixIcon: const Icon(Icons.lock_outline),
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) => FilledButton(
+            onPressed: value.text.isEmpty ? null : _submit,
+            child: Text(l.join),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 발견된 채널의 "참여" 버튼 — 참여 처리 중 중복 탭 방지.
+class _JoinChannelButton extends ConsumerStatefulWidget {
+  final String channelId;
+  final bool isProtected;
+
+  const _JoinChannelButton({
+    required this.channelId,
+    required this.isProtected,
+  });
+
+  @override
+  ConsumerState<_JoinChannelButton> createState() =>
+      _JoinChannelButtonState();
+}
+
+class _JoinChannelButtonState extends ConsumerState<_JoinChannelButton> {
+  bool _joining = false;
+
+  Future<void> _join() async {
+    if (_joining) return;
+    String? password;
+    if (widget.isProtected) {
+      password = await showDialog<String>(
+        context: context,
+        builder: (_) => const _ChannelPasswordDialog(),
+      );
+      if (password == null || password.isEmpty || !mounted) return;
+    }
+    // Key derivation for a protected channel takes a moment; without the
+    // guard a second tap starts a second join.
+    setState(() => _joining = true);
+    var joined = false;
+    try {
+      joined = await ref
+          .read(meshManagerProvider)
+          .joinChannel(widget.channelId, password: password);
+    } catch (_) {
+      joined = false;
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+    if (joined || !mounted) return;
+    // A refused join used to look like nothing happened.
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.channelJoinFailed),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text(AppLocalizations.of(context)!.join);
+    final onPressed = _joining ? null : _join;
+    return widget.isProtected
+        ? FilledButton.tonalIcon(
+            onPressed: onPressed,
+            icon: const Icon(Icons.lock_outline, size: JIconSize.sm),
+            label: label,
+          )
+        : FilledButton.tonal(onPressed: onPressed, child: label);
   }
 }
 
@@ -654,7 +826,9 @@ class _ChannelItem {
 Widget _buildDmTile(
     BuildContext context, WidgetRef ref, _ChannelItem item, ThemeData theme) {
   final nickname = item.dmNickname ?? '';
-  final initial = nickname.isNotEmpty ? nickname[0] : '?';
+  // First grapheme, not first code unit: nickname[0] on an emoji-leading
+  // name is a lone surrogate, which Text refuses to render.
+  final initial = nickname.isNotEmpty ? nickname.characters.first : '?';
   final isPending = item.consentState == DmConsentState.pending;
   final isDeclined = item.consentState == DmConsentState.declined;
   final isAccepted = item.consentState == DmConsentState.accepted;
@@ -732,12 +906,7 @@ Widget _buildDmTile(
         : const Icon(Icons.chevron_right),
     onTap: () {
       if (isAccepted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ChatScreen(channelId: '@${item.id}'),
-          ),
-        );
+        Navigator.push(context, ChatScreen.route('@${item.id}'));
       } else {
         _showDmConsentDialog(context, ref, item, theme);
       }
@@ -750,7 +919,9 @@ Widget _buildDmTile(
 void _showDmConsentDialog(
     BuildContext context, WidgetRef ref, _ChannelItem item, ThemeData theme) {
   final nickname = item.dmNickname ?? '';
-  final initial = nickname.isNotEmpty ? nickname[0] : '?';
+  // First grapheme, not first code unit: nickname[0] on an emoji-leading
+  // name is a lone surrogate, which Text refuses to render.
+  final initial = nickname.isNotEmpty ? nickname.characters.first : '?';
   final shortId = item.id.length >= 8 ? item.id.substring(0, 8) : item.id;
   final l = AppLocalizations.of(context)!;
 
@@ -768,7 +939,13 @@ void _showDmConsentDialog(
               )),
         ),
         const SizedBox(height: JSpacing.lg),
-        Text(nickname, style: JTextStyle.displayMedium),
+        Text(
+          nickname,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: JTextStyle.displayMedium,
+        ),
         const SizedBox(height: JSpacing.xs),
         Text(
           l.dmConsentId(shortId.toUpperCase()),
@@ -815,11 +992,7 @@ class _DmConsentActionsState extends State<_DmConsentActions> {
       Navigator.pop(context);
       if (!widget.outerContext.mounted) return;
       Navigator.push(
-        widget.outerContext,
-        MaterialPageRoute(
-          builder: (_) => ChatScreen(channelId: '@${widget.item.id}'),
-        ),
-      );
+          widget.outerContext, ChatScreen.route('@${widget.item.id}'));
     } catch (_) {
       if (!mounted) return;
       setState(() => _accepting = false);

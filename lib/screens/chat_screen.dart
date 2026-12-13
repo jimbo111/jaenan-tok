@@ -20,6 +20,28 @@ class ChatScreen extends ConsumerStatefulWidget {
 
   const ChatScreen({super.key, required this.channelId});
 
+  /// Route name for a channel — lets callers detect an already-open chat.
+  static String routeName(String channelId) => 'chat:$channelId';
+
+  /// The one chat page transition, shared by every entry point.
+  static Route<void> route(String channelId) {
+    return PageRouteBuilder<void>(
+      settings: RouteSettings(name: routeName(channelId)),
+      pageBuilder: (_, _, _) => ChatScreen(channelId: channelId),
+      transitionsBuilder: (_, animation, _, child) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.15),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        )),
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      transitionDuration: JDuration.normal,
+    );
+  }
+
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
@@ -29,37 +51,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _scrollController = ScrollController();
   final _focusNode = FocusNode();
 
-  /// 이전 메시지 수 — 새 메시지 감지에 사용
-  int _previousMessageCount = 0;
-
   /// 사용자가 스크롤을 위로 올려 있고 새 메시지가 도착한 경우 true
   bool _showNewMessageBanner = false;
 
   /// 위치 공유 요청 진행 중 여부
   bool _locationSharing = false;
 
-  /// 사용자가 맨 아래에서 100px 이내에 있는지 여부
+  /// 빠른 메시지 전송 진행 중 여부 — 연타로 인한 중복 전송 방지
+  bool _quickSending = false;
+
+  /// 사용자가 맨 아래에서 100px 이내에 있는지 여부.
+  /// The list is reversed, so offset 0 is the newest message.
   bool get _isNearBottom {
     if (!_scrollController.hasClients) return true;
-    final pos = _scrollController.position;
-    return pos.maxScrollExtent - pos.pixels <= 100;
+    return _scrollController.position.pixels <= 100;
   }
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    // 새 메시지 도착 감지 — build() 외부에서 처리
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.listen<List<MeshMessage>>(
-        channelMessagesProvider(widget.channelId),
-        (previous, next) {
-          if (next.length > (previous?.length ?? 0)) {
-            _handleNewMessages(next);
-          }
-        },
-      );
-    });
+    // 새 메시지 도착 감지 — build() 외부에서 처리.
+    // listenManual is the variant meant for initState: ref.listen asserts
+    // outside build in debug, and in release its subscription is closed by
+    // the next rebuild. The subscription is closed with the widget.
+    // Compare the newest id rather than the length: once the in-memory cap
+    // trims old messages the length stops growing.
+    ref.listenManual<List<MeshMessage>>(
+      channelMessagesProvider(widget.channelId),
+      (previous, next) {
+        if (next.isEmpty) return;
+        final previousLastId =
+            (previous == null || previous.isEmpty) ? null : previous.last.id;
+        if (next.last.id == previousLastId) return;
+        // My own sends already scroll to the bottom in _send.
+        if (next.last.senderId == ref.read(myPeerIdProvider)) return;
+        _handleNewMessage();
+      },
+    );
   }
 
   void _onScroll() {
@@ -77,32 +106,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
-  void _handleNewMessages(List<MeshMessage> messages) {
-    final count = messages.length;
-    if (count <= _previousMessageCount) {
-      _previousMessageCount = count;
-      return;
+  void _handleNewMessage() {
+    if (!_scrollController.hasClients) return;
+    if (_isNearBottom) {
+      // Pinned to the newest message: settle any small offset.
+      if (_scrollController.position.pixels > 0) _animateToBottom();
+    } else if (!_showNewMessageBanner) {
+      setState(() => _showNewMessageBanner = true);
     }
-    _previousMessageCount = count;
-
-    // 2프레임 대기: 1프레임에서 ListView가 새 아이템 레이아웃 → 2프레임에서 maxScrollExtent 갱신
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_isNearBottom) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !_scrollController.hasClients) return;
-          _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent,
-            duration: JDuration.normal,
-            curve: Curves.easeOutCubic,
-          );
-        });
-      } else {
-        if (!_showNewMessageBanner) {
-          setState(() => _showNewMessageBanner = true);
-        }
-      }
-    });
   }
 
   @override
@@ -146,9 +157,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             isEmergencyChannel ? JColors.emergencyDark : null,
         foregroundColor: isEmergencyChannel ? theme.colorScheme.onPrimary : null,
         title: Text(displayName, style: JTextStyle.titleMedium),
-        actions: const [
-          BleStatusIndicator(),
-          SizedBox(width: JSpacing.md),
+        actions: [
+          // Scale the pill down rather than overflow the toolbar when a
+          // large font size makes it wider than the space next to the title.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 168),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: BleStatusIndicator(),
+            ),
+          ),
+          const SizedBox(width: JSpacing.md),
         ],
       ),
       body: Column(
@@ -220,8 +239,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               children: [
                 messages.isEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(JSpacing.lg),
+                          child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.forum_outlined,
@@ -232,6 +253,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             const SizedBox(height: JSpacing.lg),
                             Text(
                               l.emptyMessagesTitle,
+                              textAlign: TextAlign.center,
                               style: JTextStyle.titleMedium.copyWith(
                                 color: theme.colorScheme.onSurface
                                     .withValues(alpha: 0.6),
@@ -240,6 +262,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             const SizedBox(height: JSpacing.sm),
                             Text(
                               l.emptyMessagesSubtitle,
+                              textAlign: TextAlign.center,
                               style: JTextStyle.bodySmall.copyWith(
                                 color: theme.colorScheme.onSurface
                                     .withValues(alpha: 0.55),
@@ -247,13 +270,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             ),
                           ],
                         ),
+                        ),
                       )
-                    : ListView.builder(
+                    // Reversed so the chat opens on the newest message and
+                    // stays pinned to it when messages arrive or the keyboard
+                    // opens. shrinkWrap + top alignment keeps a short
+                    // conversation at the top of the screen.
+                    : Align(
+                        alignment: Alignment.topCenter,
+                        child: ListView.builder(
                         controller: _scrollController,
+                        reverse: true,
+                        shrinkWrap: true,
                         padding:
                             const EdgeInsets.symmetric(vertical: JSpacing.sm),
                         itemCount: messages.length,
-                        itemBuilder: (context, index) {
+                        itemBuilder: (context, reversedIndex) {
+                          final index = messages.length - 1 - reversedIndex;
                           final message = messages[index];
 
                           // 날짜 구분선 (오늘/어제/날짜)
@@ -342,16 +375,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           );
                         },
                       ),
+                      ),
 
                 // 새 메시지 점프 버튼
                 if (_showNewMessageBanner)
                   Positioned(
-                    bottom: 8,
+                    bottom: 0,
                     left: 0,
                     right: 0,
                     child: Center(
-                      child: GestureDetector(
+                      child: Semantics(
+                        button: true,
+                        child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: _scrollToBottom,
+                        child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Center(
+                        widthFactor: 1,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: JSpacing.lg, vertical: JSpacing.sm),
@@ -384,6 +425,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             ],
                           ),
                         ),
+                        ),
+                        ),
+                      ),
                       ),
                     ),
                   ),
@@ -406,13 +450,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final l = AppLocalizations.of(context)!;
     // Critical messages first — left-to-right scanning under panic.
     // Non-critical (안전합니다) last so it is never accidentally tapped.
+    // The labels already start with a pictograph (it is part of the sent
+    // text and of SOS detection), so the chips carry no separate icon.
     final quickMessages = [
-      (icon: Icons.sos,              label: l.quickMsgHelp,     isCritical: true),
-      (icon: Icons.personal_injury,  label: l.quickMsgInjured,  isCritical: true),
-      (icon: Icons.lock,             label: l.quickMsgTrapped,  isCritical: true),
-      (icon: Icons.medical_services, label: l.quickMsgMedical,  isCritical: true),
-      (icon: Icons.location_on,      label: l.quickMsgLocation, isCritical: true),
-      (icon: Icons.check_circle,     label: l.quickMsgSafe,     isCritical: false),
+      (label: l.quickMsgHelp,     isCritical: true),
+      (label: l.quickMsgInjured,  isCritical: true),
+      (label: l.quickMsgTrapped,  isCritical: true),
+      (label: l.quickMsgMedical,  isCritical: true),
+      (label: l.quickMsgLocation, isCritical: true),
+      (label: l.quickMsgSafe,     isCritical: false),
     ];
 
     return Container(
@@ -449,7 +495,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: ActionChip(
                 // padded ensures a 48px tap target regardless of label size
                 materialTapTargetSize: MaterialTapTargetSize.padded,
-                avatar: Icon(msg.icon, size: 18, color: chipColor),
                 label: Text(
                   msg.label,
                   style: JTextStyle.bodyMediumSemibold.copyWith(
@@ -462,17 +507,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   borderRadius: BorderRadius.circular(JRadius.pill),
                 ),
                 onPressed: () async {
+                  // A double tap under stress must not send the same
+                  // message twice.
+                  if (_quickSending) return;
+                  _quickSending = true;
                   HapticFeedback.mediumImpact();
-                  final manager = ref.read(meshManagerProvider);
-                  final hadPeer = manager.hasAnyConnectedPeer;
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _scrollToBottom();
-                  });
-                  final sent = await manager.sendBroadcast(
-                    msg.label,
-                    channelId: widget.channelId,
-                  );
-                  if (!sent && mounted) _reportSendFailure(hadPeer);
+                  try {
+                    await _send(msg.label);
+                  } finally {
+                    _quickSending = false;
+                  }
                 },
               ),
             );
@@ -585,6 +629,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   height: 48,
                   child: IconButton.filled(
                     onPressed: canSend ? _sendMessage : null,
+                    tooltip: AppLocalizations.of(context)!.sendMessageTooltip,
                     icon: const Icon(Icons.send, size: 22),
                     style: IconButton.styleFrom(
                       minimumSize: const Size(48, 48),
@@ -602,38 +647,48 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _sendMessage() async {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
-
-    final manager = ref.read(meshManagerProvider);
-    Future<bool> sendFuture;
-
-    if (widget.channelId.startsWith('@')) {
-      final peerId = widget.channelId.substring(1);
-      // 핸드셰이크 미완료 상태에서 보내면 사용자가 이유를 알 수 없이
-      // 메시지가 사라지는 UX 였던 것을 토스트로 대체한다.
-      if (!manager.hasDmSession(peerId)) {
-        HapticFeedback.selectionClick();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.dmSessionNotReady),
-            duration: const Duration(seconds: 3),
-          ),
-        );
-        return;
-      }
-      HapticFeedback.lightImpact();
-      sendFuture = manager.sendDirectMessage(text, peerId);
-    } else {
-      HapticFeedback.lightImpact();
-      sendFuture = manager.sendBroadcast(text, channelId: widget.channelId);
-    }
-
-    // 전송 전 연결 상태 스냅샷 — 실패 원인("주변에 없음" vs "실제 에러") 구분.
-    final hadPeer = manager.hasAnyConnectedPeer;
+    // _send clears nothing on its own: keep the draft when the DM session
+    // is not ready so the user does not have to retype it.
+    if (!_canSendNow()) return;
+    HapticFeedback.lightImpact();
     _controller.clear();
     _focusNode.requestFocus();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _scrollToBottom();
-    });
+    await _send(text);
+  }
+
+  /// DM 은 Noise 세션이 준비된 뒤에만 보낼 수 있다. 준비 전이면 안내 후 false.
+  bool _canSendNow() {
+    if (!widget.channelId.startsWith('@')) return true;
+    final manager = ref.read(meshManagerProvider);
+    if (manager.hasDmSession(widget.channelId.substring(1))) return true;
+    // 핸드셰이크 미완료 상태에서 보내면 사용자가 이유를 알 수 없이
+    // 메시지가 사라지는 UX 였던 것을 토스트로 대체한다.
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.dmSessionNotReady),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    return false;
+  }
+
+  /// Single send path for typed text, quick messages and location.
+  ///
+  /// A DM screen must only ever use the encrypted direct path: sending its
+  /// content through sendBroadcast would put it on the mesh for every peer.
+  Future<void> _send(String text) async {
+    if (!_canSendNow()) return;
+    final manager = ref.read(meshManagerProvider);
+    // 전송 전 연결 상태 스냅샷 — 실패 원인("주변에 없음" vs "실제 에러") 구분.
+    final hadPeer = manager.hasAnyConnectedPeer;
+    final channelId = widget.channelId;
+    final sendFuture = channelId.startsWith('@')
+        ? manager.sendDirectMessage(text, channelId.substring(1))
+        : manager.sendBroadcast(text, channelId: channelId);
+    _scrollToBottom();
 
     final sent = await sendFuture;
     if (!sent && mounted) _reportSendFailure(hadPeer);
@@ -657,13 +712,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       bg = colorScheme.error;
       fg = Colors.white;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text, style: TextStyle(color: fg)),
-        backgroundColor: bg,
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    // Replace rather than queue: several failed sends in a row would
+    // otherwise keep showing stale toasts for 3 seconds each.
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text, style: TextStyle(color: fg)),
+          backgroundColor: bg,
+          duration: const Duration(seconds: 3),
+        ),
+      );
   }
 
   /// GPS 위치 조회 후 채팅으로 공유
@@ -687,35 +746,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         position.longitude,
       );
 
-      final manager = ref.read(meshManagerProvider);
-      final hadPeer = manager.hasAnyConnectedPeer;
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _scrollToBottom();
-      });
-
-      final sent = await manager.sendBroadcast(
-        text,
-        channelId: widget.channelId,
-      );
-      if (!sent && mounted) _reportSendFailure(hadPeer);
+      await _send(text);
     } finally {
       if (mounted) setState(() => _locationSharing = false);
     }
   }
 
   void _scrollToBottom() {
+    if (_showNewMessageBanner) setState(() => _showNewMessageBanner = false);
+    _animateToBottom();
+  }
+
+  void _animateToBottom() {
     if (!_scrollController.hasClients) return;
-    setState(() => _showNewMessageBanner = false);
-    // 다음 프레임에서 레이아웃 완료 후 스크롤 (maxScrollExtent 갱신 대기)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-    });
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
   }
 }
 

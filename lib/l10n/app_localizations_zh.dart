@@ -113,6 +113,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get invalidChannelName => '无效的频道名称';
 
   @override
+  String get channelProtectedNeedsPassword => '该频道受密码保护，请输入密码后加入';
+
+  @override
+  String get channelJoinFailed => '无法加入频道，请重试';
+
+  @override
   String get sosDrawerTitle => 'SOS救援请求';
 
   @override
@@ -227,6 +233,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get messageInputHint => '输入消息...';
+
+  @override
+  String get sendMessageTooltip => '发送消息';
 
   @override
   String get blockUserTitle => '屏蔽用户';
@@ -713,6 +722,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get saveFailed => '保存设置失败——请稍后重试';
+
+  @override
+  String get dataDeleteFailed => '无法删除全部数据，请重试';
 
   @override
   String get defaultNickname => '匿名用户';

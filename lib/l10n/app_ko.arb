@@ -45,6 +45,8 @@
   "channelNameHint": "채널 이름 입력",
   "channelPasswordHint": "비밀번호 (선택)",
   "invalidChannelName": "사용할 수 없는 채널 이름입니다",
+  "channelProtectedNeedsPassword": "비밀번호로 보호된 채널입니다. 비밀번호를 입력해 참여해 주세요",
+  "channelJoinFailed": "채널에 참여하지 못했습니다. 다시 시도해 주세요",
 
   "sosDrawerTitle": "SOS 구조 요청",
   "sosDrawerDescription": "긴급 채널에 구조 요청과 현재 GPS 위치를 전송합니다. 주변 재난톡 사용자에게 즉시 전파됩니다.",
@@ -96,6 +98,7 @@
   "quickMsgSafe": "✅ 안전합니다",
 
   "messageInputHint": "메시지를 입력하세요...",
+  "sendMessageTooltip": "메시지 보내기",
   "blockUserTitle": "사용자 차단",
   "blockUserContent": "{nickname}님을 차단하시겠습니까?\n차단된 사용자의 메시지는 더 이상 표시되지 않습니다.",
   "@blockUserContent": {
@@ -358,6 +361,7 @@
   "noChannelsSubtitle": "+ 버튼을 눌러 채널을 만들어 보세요",
   "reportSubmitted": "신고가 접수되었습니다.",
   "saveFailed": "설정 저장에 실패했습니다 — 잠시 후 다시 시도해 주세요",
+  "dataDeleteFailed": "데이터를 모두 삭제하지 못했습니다. 다시 시도해 주세요",
   "defaultNickname": "재난톡 사용자",
   "reportTypeProfanity": "욕설",
   "reportTypeSpam": "스팸",

@@ -44,6 +44,8 @@
   "channelNameHint": "输入频道名称",
   "channelPasswordHint": "密码（可选）",
   "invalidChannelName": "无效的频道名称",
+  "channelProtectedNeedsPassword": "该频道受密码保护，请输入密码后加入",
+  "channelJoinFailed": "无法加入频道，请重试",
 
   "sosDrawerTitle": "SOS救援请求",
   "sosDrawerDescription": "向紧急频道发送救援请求和当前GPS位置，立即向附近用户广播。",
@@ -94,6 +96,7 @@
   "quickMsgSafe": "✅ 我很安全",
 
   "messageInputHint": "输入消息...",
+  "sendMessageTooltip": "发送消息",
   "blockUserTitle": "屏蔽用户",
   "blockUserContent": "屏蔽{nickname}？\n您将不再看到此用户的消息。",
   "@blockUserContent": {
@@ -342,6 +345,7 @@
   "noChannelsSubtitle": "点击+创建频道",
   "reportSubmitted": "举报已提交。",
   "saveFailed": "保存设置失败——请稍后重试",
+  "dataDeleteFailed": "无法删除全部数据，请重试",
   "defaultNickname": "匿名用户",
   "reportTypeProfanity": "脏话",
   "reportTypeSpam": "垃圾信息",

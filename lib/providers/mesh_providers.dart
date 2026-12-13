@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,29 +80,54 @@ final meshInitProvider = FutureProvider<void>((ref) async {
   await manager.start();
 });
 
+/// Emits [current] on subscription, then follows [source].
+///
+/// The service streams are broadcast streams without replay, and most of
+/// their first events fire inside `MeshManager.start()` — before any screen
+/// subscribes. Without the seed a provider stays in `loading` (restored
+/// history hidden, status pill stuck on "idle", peers tab stuck on shimmer)
+/// until the next unrelated event. Subscribing before seeding leaves no gap
+/// in which an event could be missed.
+Stream<T> _seeded<T>(T Function() current, Stream<T> source) {
+  late final StreamController<T> controller;
+  StreamSubscription<T>? sub;
+  controller = StreamController<T>(
+    onListen: () {
+      sub = source.listen(
+        controller.add,
+        onError: controller.addError,
+        onDone: controller.close,
+      );
+      controller.add(current());
+    },
+    onCancel: () => sub?.cancel(),
+  );
+  return controller.stream;
+}
+
 /// 블루투스 상태 스트림
 final bluetoothStateProvider =
     StreamProvider<BleMeshBluetoothState>((ref) {
   final manager = ref.read(meshManagerProvider);
-  return manager.bluetoothStateStream;
+  return _seeded(() => manager.bluetoothState, manager.bluetoothStateStream);
 });
 
 /// 연결된 피어 목록 스트림
 final connectedPeersProvider = StreamProvider<List<MeshPeer>>((ref) {
   final manager = ref.read(meshManagerProvider);
-  return manager.peersStream;
+  return _seeded(() => manager.connectedPeers, manager.peersStream);
 });
 
 /// 전체 메시지 스트림
 final messagesProvider = StreamProvider<List<MeshMessage>>((ref) {
   final manager = ref.read(meshManagerProvider);
-  return manager.messagesStream;
+  return _seeded(() => manager.messages, manager.messagesStream);
 });
 
 /// 참여 중인 채널 목록 스트림
 final joinedChannelsProvider = StreamProvider<Set<String>>((ref) {
   final manager = ref.read(meshManagerProvider);
-  return manager.channelsStream;
+  return _seeded(() => manager.joinedChannels, manager.channelsStream);
 });
 
 /// 발견된 채널 (아직 참여하지 않은 채널) — channelId → isPasswordProtected
@@ -116,6 +143,20 @@ final channelMessagesProvider =
   return allMessages.where((m) => m.channelId == channelId).toList();
 });
 
+/// Content of the newest message in a channel, or null when it has none.
+///
+/// The channel list only needs this one string per row. Watching
+/// [channelMessagesProvider] there rebuilt the whole list on every message
+/// in any channel, because that provider returns a fresh list each time.
+final channelLastMessagePreviewProvider =
+    Provider.family<String?, String>((ref, channelId) {
+  final allMessages = ref.watch(messagesProvider).valueOrNull ?? const [];
+  for (var i = allMessages.length - 1; i >= 0; i--) {
+    if (allMessages[i].channelId == channelId) return allMessages[i].content;
+  }
+  return null;
+});
+
 /// 내 피어 ID
 final myPeerIdProvider = Provider<String>((ref) {
   return IdentityService.instance.myPeerId;
@@ -129,7 +170,8 @@ final myNicknameProvider = StateProvider<String>((ref) {
 /// DM 동의 목록 스트림 — 홈 화면에서 DM 채널 표시에 사용
 final dmConversationsProvider =
     StreamProvider<Map<String, DmConsentEntry>>((ref) {
-  return DmConsentService.instance.stream;
+  final service = DmConsentService.instance;
+  return _seeded(() => service.consents, service.stream);
 });
 
 /// 특정 피어의 DM 동의 상태

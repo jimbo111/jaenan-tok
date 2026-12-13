@@ -113,6 +113,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get invalidChannelName => '사용할 수 없는 채널 이름입니다';
 
   @override
+  String get channelProtectedNeedsPassword =>
+      '비밀번호로 보호된 채널입니다. 비밀번호를 입력해 참여해 주세요';
+
+  @override
+  String get channelJoinFailed => '채널에 참여하지 못했습니다. 다시 시도해 주세요';
+
+  @override
   String get sosDrawerTitle => 'SOS 구조 요청';
 
   @override
@@ -228,6 +235,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get messageInputHint => '메시지를 입력하세요...';
+
+  @override
+  String get sendMessageTooltip => '메시지 보내기';
 
   @override
   String get blockUserTitle => '사용자 차단';
@@ -717,6 +727,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get saveFailed => '설정 저장에 실패했습니다 — 잠시 후 다시 시도해 주세요';
+
+  @override
+  String get dataDeleteFailed => '데이터를 모두 삭제하지 못했습니다. 다시 시도해 주세요';
 
   @override
   String get defaultNickname => '재난톡 사용자';

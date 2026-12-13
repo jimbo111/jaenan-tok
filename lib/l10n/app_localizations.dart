@@ -306,6 +306,18 @@ abstract class AppLocalizations {
   /// **'사용할 수 없는 채널 이름입니다'**
   String get invalidChannelName;
 
+  /// No description provided for @channelProtectedNeedsPassword.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호로 보호된 채널입니다. 비밀번호를 입력해 참여해 주세요'**
+  String get channelProtectedNeedsPassword;
+
+  /// No description provided for @channelJoinFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'채널에 참여하지 못했습니다. 다시 시도해 주세요'**
+  String get channelJoinFailed;
+
   /// No description provided for @sosDrawerTitle.
   ///
   /// In ko, this message translates to:
@@ -533,6 +545,12 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'메시지를 입력하세요...'**
   String get messageInputHint;
+
+  /// No description provided for @sendMessageTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지 보내기'**
+  String get sendMessageTooltip;
 
   /// No description provided for @blockUserTitle.
   ///
@@ -1445,6 +1463,12 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'설정 저장에 실패했습니다 — 잠시 후 다시 시도해 주세요'**
   String get saveFailed;
+
+  /// No description provided for @dataDeleteFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'데이터를 모두 삭제하지 못했습니다. 다시 시도해 주세요'**
+  String get dataDeleteFailed;
 
   /// No description provided for @defaultNickname.
   ///
