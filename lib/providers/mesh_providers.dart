@@ -143,6 +143,12 @@ final protectedHintProvider = Provider<Set<String>>((ref) {
   return ref.read(meshManagerProvider).protectedHintChannels;
 });
 
+/// Channels whose protected-channel banner the user closed. Any peer can
+/// trigger that banner, so it must be dismissible; kept in memory only, so
+/// it comes back on the next launch if the announcement is still seen.
+final dismissedProtectedHintsProvider =
+    StateProvider<Set<String>>((ref) => const {});
+
 /// 현재 채널 메시지 필터
 final channelMessagesProvider =
     Provider.family<List<MeshMessage>, String>((ref, channelId) {

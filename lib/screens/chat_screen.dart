@@ -150,7 +150,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final peersAsync = ref.watch(connectedPeersProvider);
     final peerCount = peersAsync.valueOrNull?.length ?? 0;
     final showProtectedHint =
-        ref.watch(protectedHintProvider).contains(widget.channelId);
+        ref.watch(protectedHintProvider).contains(widget.channelId) &&
+            !ref
+                .watch(dismissedProtectedHintsProvider)
+                .contains(widget.channelId);
 
     final isEmergencyChannel = widget.channelId == '#긴급';
     final isDm = widget.channelId.startsWith('@');
@@ -241,6 +244,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   TextButton(
                     onPressed: _enterChannelPassword,
                     child: Text(l.enterPasswordAction),
+                  ),
+                  IconButton(
+                    onPressed: () => ref
+                        .read(dismissedProtectedHintsProvider.notifier)
+                        .update((dismissed) => {...dismissed, widget.channelId}),
+                    tooltip:
+                        MaterialLocalizations.of(context).closeButtonTooltip,
+                    icon: const Icon(Icons.close, size: JIconSize.md),
+                    color: theme.colorScheme.onSecondaryContainer,
                   ),
                 ],
               ),
