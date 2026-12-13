@@ -29,8 +29,10 @@ class RateLimiter {
   /// 글로벌 릴레이 카운터
   final List<int> _relayHistory = [];
 
-  /// Global signature-check counter
+  /// Signature checks started in the current window: all senders, and per
+  /// claimed sender ID.
   final List<int> _verifyHistory = [];
+  final Map<String, List<int>> _peerVerifyHistory = {};
 
   /// 임시 블랙리스트 (과도한 전송 피어): peerId → blacklisted at
   final Map<String, int> _blacklist = {};
@@ -50,9 +52,18 @@ class RateLimiter {
   /// 글로벌 릴레이 예산 (분당)
   static const int maxRelaysPerMinute = 300;
 
-  /// Signature checks on unverified packets, all senders together, per
-  /// window. Ten peers sending at their own limit fit inside it.
-  static const int maxVerificationsPerWindow = 300;
+  /// Signature checks per window for packets claiming one sender ID. Twice
+  /// [maxMessagesPerPeer], so a peer at its own limit still has room when
+  /// forged copies under its ID are arriving too.
+  static const int maxVerificationsPerPeer = 60;
+
+  /// Signature checks per window, all senders together. This is the CPU
+  /// bound: Ed25519 here is pure Dart and runs on the UI isolate, about
+  /// 1.4 ms per check on a desktop VM and assumed around 5 ms on a mid-range
+  /// phone. 500 checks per 10 s is then at most about 2.5 s of work, a
+  /// quarter of the isolate. Normal load is far below it: sixteen peers
+  /// sending flat out at [maxMessagesPerPeer] use 480.
+  static const int maxVerificationsPerWindow = 500;
 
   /// 블랙리스트 지속 시간 (초) — 짧게 유지하여 SOS 차단 최소화
   static const int blacklistDurationSeconds = 15;
@@ -105,17 +116,26 @@ class RateLimiter {
     return true;
   }
 
-  /// Global budget for signature checks on packets not verified yet. Forged
-  /// packets cannot be charged to a sender, so this is what bounds the CPU a
-  /// flood of them can burn.
-  bool allowVerification() {
+  /// Whether a signature check may run now for a packet that claims to be
+  /// from [peerId], and counts it if so.
+  ///
+  /// The sender ID is unauthenticated here, so the per-sender budget only
+  /// keeps a flood forged under one ID from using up the checks of every
+  /// other sender; it must not be used to blacklist. A refusal means "not
+  /// now": the caller should keep the packet for later rather than drop it.
+  bool allowVerification(String peerId) {
     final now = _nowMicros();
     final cutoff = now - _windowMicros;
+    _pruneIdlePeers(now);
 
     _verifyHistory.removeWhere((t) => t < cutoff);
-
     if (_verifyHistory.length >= maxVerificationsPerWindow) return false;
 
+    final history = _peerVerifyHistory[peerId] ??= [];
+    history.removeWhere((t) => t < cutoff);
+    if (history.length >= maxVerificationsPerPeer) return false;
+
+    history.add(now);
     _verifyHistory.add(now);
     return true;
   }
@@ -138,11 +158,13 @@ class RateLimiter {
     _lastPruneMicros = now;
     final cutoff = now - _windowMicros;
     _peerHistory.removeWhere((_, h) => h.isEmpty || h.last < cutoff);
+    _peerVerifyHistory.removeWhere((_, h) => h.isEmpty || h.last < cutoff);
   }
 
   /// 연결 해제된 피어의 히스토리 정리 (메모리 누수 방지)
   void removePeer(String peerId) {
     _peerHistory.remove(peerId);
+    _peerVerifyHistory.remove(peerId);
     _blacklist.remove(peerId);
   }
 

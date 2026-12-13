@@ -88,9 +88,10 @@ class BleMeshService {
 
   DateTime? _scanStartedAt;
 
-  /// Signed packets from senders whose signing key is not known yet, held
-  /// until that sender's announce arrives (then verified and delivered) or
-  /// they age out. Bounded: oldest entries are dropped first.
+  /// Signed packets whose signature could not be checked on arrival (the
+  /// sender's key is not known yet, or the signature-check budget was used
+  /// up), held until that sender's next announce arrives (then verified and
+  /// delivered) or they age out. Bounded: oldest entries are dropped first.
   final List<({MeshPacket packet, String senderId, DateTime receivedAt})>
       _unverifiedHold = [];
   static const int maxUnverifiedHold = 32;
@@ -647,16 +648,18 @@ class BleMeshService {
         if (packet.signature == null) return; // 서명 없는 패킷 거부
 
         final signingKey = _activePeers[sourcePeerId]?.signingPublicKey;
-        if (signingKey == null) {
-          // No key yet, so the signature cannot be checked. Never deliver
-          // unverified content: hold it until the announce arrives. It is
-          // still relayed below so multi-hop delivery keeps working for
-          // peers that do know the sender (they verify it themselves).
+        if (signingKey == null ||
+            !_rateLimiter.allowVerification(sourcePeerId)) {
+          // The signature cannot be checked right now: either the sender's
+          // key is not known yet, or the signature-check budget is used up
+          // (forged packets cost a check each and cannot be charged to
+          // anyone, so the checks run on a budget). Never deliver unverified
+          // content, and do not drop it either: hold it until the sender's
+          // next announce, which verifies and delivers it. It is still
+          // relayed below so multi-hop delivery keeps working (other peers
+          // verify it themselves).
           _holdUnverified(packet, sourcePeerId);
         } else {
-          // Forged packets cost a signature check each and cannot be charged
-          // to anyone, so the checks themselves run on a global budget.
-          if (!_rateLimiter.allowVerification()) return;
           final valid = await IdentityService.instance.verifySignature(
             signature: packet.signature!,
             data: packet.dataToSign,
@@ -714,11 +717,18 @@ class BleMeshService {
       return;
     }
     if (_unverifiedHold.length >= maxUnverifiedHold) {
-      _unverifiedHold.removeAt(0);
+      _forgetHeld(_unverifiedHold.removeAt(0).packet);
     }
     _unverifiedHold.add(
         (packet: packet, senderId: senderId, receivedAt: DateTime.now()));
   }
+
+  /// A held packet is given up on without ever being verified. Clear its
+  /// dedup mark so the same bytes arriving again (another relay's copy) get
+  /// a new chance; otherwise a flood that fills the hold would make every
+  /// packet it pushes out undeliverable for the whole dedup retention.
+  /// A re-received copy is relayed again, within the global relay budget.
+  void _forgetHeld(MeshPacket packet) => _dedup.unmarkProcessed(packet.signedId);
 
   /// Verifies and delivers held packets from [peerId] once its key is known.
   Future<void> _releaseHeld(String peerId, Uint8List signingKey) async {
@@ -1110,8 +1120,12 @@ class BleMeshService {
       }
     }
 
-    _unverifiedHold.removeWhere((h) =>
-        now.difference(h.receivedAt).inSeconds > _unverifiedHoldSeconds);
+    _unverifiedHold.removeWhere((h) {
+      final expired =
+          now.difference(h.receivedAt).inSeconds > _unverifiedHoldSeconds;
+      if (expired) _forgetHeld(h.packet);
+      return expired;
+    });
 
     // Expired connect backoff entries (peers that went away for good).
     _connectRetryAt.removeWhere((linkKey, retryAt) {

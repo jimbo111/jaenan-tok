@@ -465,6 +465,65 @@ void main() {
       expect(delegate.messages.map((m) => m.content), ['SOS']);
     });
 
+    test('a forged flood under one peer ID does not stop another peer',
+        () async {
+      final victim = await newPeer();
+      final other = await newPeer();
+      final attacker = await newPeer();
+      await service.debugProcessPacket(await victim.sign(victim.announce()));
+      await service.debugProcessPacket(await other.sign(other.announce()));
+
+      for (var i = 0; i < 400; i++) {
+        await service.debugProcessPacket(
+            await attacker.sign(text(victim, 'forged $i')));
+      }
+      await service.debugProcessPacket(await other.sign(text(other, 'SOS')));
+
+      expect(delegate.messages.map((m) => m.content), ['SOS']);
+    });
+
+    test('a packet over the verification budget is deferred, not lost',
+        () async {
+      final peer = await newPeer();
+      final attacker = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      for (var i = 0; i < 100; i++) {
+        await service
+            .debugProcessPacket(await attacker.sign(text(peer, 'forged $i')));
+      }
+      final genuine = await peer.sign(text(peer, 'late'));
+      await service.debugProcessPacket(genuine);
+      expect(delegate.messages, isEmpty);
+
+      // Verified when the sender's next announce arrives.
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      expect(delegate.messages.map((m) => m.content), ['late']);
+    });
+
+    test('a held packet pushed out by a flood is accepted when seen again',
+        () async {
+      final peer = await newPeer();
+      final attacker = await newPeer();
+      final genuine = await peer.sign(text(peer, 'again'));
+      await service.debugProcessPacket(genuine);
+
+      // Unknown sender IDs fill the hold and evict the genuine packet.
+      for (var i = 0; i < BleMeshService.maxUnverifiedHold; i++) {
+        final ghost = _RemotePeer(
+            Uint8List.fromList([0xB0, 0, 0, 0, 0, 0, i, nextId++]),
+            attacker.keyPair,
+            attacker.signingPublicKey);
+        await service.debugProcessPacket(await attacker.sign(text(ghost, 'x')));
+      }
+      // Another relay delivers the same bytes again.
+      await service.debugProcessPacket(genuine);
+
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      expect(delegate.messages.map((m) => m.content), ['again']);
+    });
+
     test('a peer flooding verified packets is still limited', () async {
       final peer = await newPeer();
       await service.debugProcessPacket(await peer.sign(peer.announce()));

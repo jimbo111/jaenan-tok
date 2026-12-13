@@ -65,14 +65,38 @@ void main() {
       expect(limiter.allowRelay(), isTrue);
     });
 
-    test('verification budget is 300 per 10 s window and recovers', () {
+    test('verification budget is per claimed sender and recovers', () {
       var allowed = 0;
-      for (var i = 0; i < 400; i++) {
-        if (limiter.allowVerification()) allowed++;
+      for (var i = 0; i < 200; i++) {
+        if (limiter.allowVerification('x')) allowed++;
       }
-      expect(allowed, 300);
+      expect(allowed, RateLimiter.maxVerificationsPerPeer);
+      // Packets claiming another sender are unaffected.
+      expect(limiter.allowVerification('y'), isTrue);
+
       advance(const Duration(seconds: 10, milliseconds: 1));
-      expect(limiter.allowVerification(), isTrue);
+      expect(limiter.allowVerification('x'), isTrue);
+    });
+
+    test('verification has a global cap across senders', () {
+      var allowed = 0;
+      for (var i = 0; i < 1000; i++) {
+        if (limiter.allowVerification('sender-$i')) allowed++;
+      }
+      expect(allowed, RateLimiter.maxVerificationsPerWindow);
+      advance(const Duration(seconds: 10, milliseconds: 1));
+      expect(limiter.allowVerification('sender-0'), isTrue);
+    });
+
+    test('a refused verification does not use up either budget', () {
+      for (var i = 0; i < RateLimiter.maxVerificationsPerPeer; i++) {
+        limiter.allowVerification('x');
+      }
+      // Refused for x: must not count toward the global cap.
+      for (var i = 0; i < 1000; i++) {
+        limiter.allowVerification('x');
+      }
+      expect(limiter.allowVerification('y'), isTrue);
     });
 
     test('idle peer histories are pruned (spoofed sender IDs)', () {

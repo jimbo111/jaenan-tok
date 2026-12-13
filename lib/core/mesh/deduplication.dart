@@ -49,6 +49,14 @@ class DeduplicationService {
     }
   }
 
+  /// Forget an id, so the packet is processed again if it is received
+  /// again. Only for a packet that was given up on without a verdict (pushed
+  /// out of the unverified hold); a packet that failed verification stays
+  /// marked.
+  void unmarkProcessed(String messageId) {
+    _processedMessages.remove(messageId);
+  }
+
   /// Evict oldest first, freeing 1000 slots at a time.
   void _evictOldMessages() {
     final removeCount =
