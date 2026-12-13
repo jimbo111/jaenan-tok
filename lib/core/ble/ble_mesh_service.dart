@@ -102,10 +102,12 @@ class BleMeshService {
   /// Signed packets whose signature could not be checked on arrival (the
   /// sender's key is not known yet, or the signature-check budget was used
   /// up), held until that sender's next announce arrives (then verified and
-  /// delivered) or they age out. Bounded: oldest entries are dropped first.
+  /// delivered) or they age out. Bounded in total and per claimed sender
+  /// (see _holdUnverified for who is dropped when it is full).
   final List<({MeshPacket packet, String senderId, DateTime receivedAt})>
       _unverifiedHold = [];
   static const int maxUnverifiedHold = 32;
+  static const int maxHeldPerSender = 4;
   static const int _unverifiedHoldSeconds = 120;
 
   /// Pending fallback handshake per peer whose ID sorts below ours (see
@@ -733,8 +735,27 @@ class BleMeshService {
         packet.type != MessageType.channelAnnounce) {
       return;
     }
-    if (_unverifiedHold.length >= maxUnverifiedHold) {
-      _forgetHeld(_unverifiedHold.removeAt(0).packet);
+    // Make room. The list is oldest first. A sender at its own cap loses
+    // its oldest entry; otherwise, when the hold is full, the sender holding
+    // the most loses its oldest (ties go to the oldest entry). Either way a
+    // sender flooding the hold pushes out its own packets first, not the
+    // single packet of a quiet one.
+    final perSender = <String, int>{};
+    for (final h in _unverifiedHold) {
+      perSender[h.senderId] = (perSender[h.senderId] ?? 0) + 1;
+    }
+    String? evictFrom;
+    if ((perSender[senderId] ?? 0) >= maxHeldPerSender) {
+      evictFrom = senderId;
+    } else if (_unverifiedHold.length >= maxUnverifiedHold) {
+      final most = perSender.values.reduce(max);
+      evictFrom =
+          _unverifiedHold.firstWhere((h) => perSender[h.senderId] == most).senderId;
+    }
+    if (evictFrom != null) {
+      final index =
+          _unverifiedHold.indexWhere((h) => h.senderId == evictFrom);
+      _forgetHeld(_unverifiedHold.removeAt(index).packet);
     }
     _unverifiedHold.add(
         (packet: packet, senderId: senderId, receivedAt: DateTime.now()));

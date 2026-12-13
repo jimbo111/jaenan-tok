@@ -277,6 +277,37 @@ void main() {
       expect(delegate.messages.map((m) => m.content), ['early']);
     });
 
+    test('one sender can hold only a few packets; the newest are kept',
+        () async {
+      final peer = await newPeer();
+      for (var i = 0; i < 10; i++) {
+        await service.debugProcessPacket(await peer.sign(text(peer, 'm$i')));
+      }
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      expect(delegate.messages.map((m) => m.content),
+          [for (var i = 10 - BleMeshService.maxHeldPerSender; i < 10; i++) 'm$i']);
+    });
+
+    test('a full hold evicts from the senders holding the most', () async {
+      final quiet = await newPeer();
+      await service.debugProcessPacket(await quiet.sign(text(quiet, 'kept')));
+
+      // More than fills the hold, each sender at its own cap.
+      final senders = BleMeshService.maxUnverifiedHold ~/
+              BleMeshService.maxHeldPerSender +
+          2;
+      for (var s = 0; s < senders; s++) {
+        final loud = await newPeer();
+        for (var i = 0; i < BleMeshService.maxHeldPerSender; i++) {
+          await service.debugProcessPacket(await loud.sign(text(loud, 'x$i')));
+        }
+      }
+
+      await service.debugProcessPacket(await quiet.sign(quiet.announce()));
+      expect(delegate.messages.map((m) => m.content), ['kept']);
+    });
+
     test('forged message under a never-announced ID is never delivered',
         () async {
       final victim = await newPeer();
