@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:jaenan_tok/core/constants.dart';
 import 'package:jaenan_tok/core/mesh/deduplication.dart';
 import 'package:jaenan_tok/core/safety/rate_limiter.dart';
 import 'package:jaenan_tok/core/safety/keyword_filter.dart';
@@ -35,14 +36,14 @@ void main() {
     test('eviction works under load', () {
       final dedup = DeduplicationService();
 
-      // Insert more than maxProcessedMessages (10,000)
-      for (int i = 0; i < 11000; i++) {
+      const total = MeshConstants.maxProcessedMessages + 1000;
+      for (int i = 0; i < total; i++) {
         dedup.markProcessed('evict_$i');
       }
 
       // Recent messages should still be found
-      expect(dedup.isProcessed('evict_10999'), isTrue);
-      expect(dedup.isProcessed('evict_10500'), isTrue);
+      expect(dedup.isProcessed('evict_${total - 1}'), isTrue);
+      expect(dedup.isProcessed('evict_${total - 500}'), isTrue);
     });
   });
 

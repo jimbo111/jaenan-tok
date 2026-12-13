@@ -224,7 +224,7 @@ Heartbeat: Every 30s + on resume, all joined channels re-announced
 
 ## Message Deduplication
 
-`DeduplicationService` is an exact, insertion-ordered map of processed ids. Entries expire after the replay window (1 hour + 60 s future tolerance) and the map is capped at 10,000 ids, oldest evicted first.
+`DeduplicationService` is an exact, insertion-ordered map of processed ids. Entries expire after the replay window (1 hour + 10 min future tolerance) and the map is capped at 30,000 ids (two per packet); at the cap, expired ids are dropped first, then the oldest.
 
 The receive path keeps two ids per packet:
 

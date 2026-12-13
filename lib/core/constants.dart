@@ -37,8 +37,11 @@ class MeshConstants {
   /// 메시지 만료 시간 (초)
   static const int messageExpirySeconds = 3600;
 
-  /// 최대 처리된 메시지 수 (중복 방지)
-  static const int maxProcessedMessages = 10000;
+  /// Most ids the duplicate check remembers. Every packet takes up to two
+  /// (signed id and message id), and an id has to outlive the replay window
+  /// (about 70 minutes) to do its job, so this is room for roughly 15000
+  /// packets in that time. At ~100 bytes per entry it is a few MB at most.
+  static const int maxProcessedMessages = 30000;
 
   /// 피어 연결 타임아웃 (초)
   static const int connectionTimeoutSeconds = 60;

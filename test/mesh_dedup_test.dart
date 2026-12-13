@@ -30,6 +30,44 @@ void main() {
       expect(dedup.isProcessed('id_${total - 1}'), isTrue);
     });
 
+    test('the cap leaves room for two ids per packet', () {
+      // Each packet marks a signed id and a message id.
+      expect(MeshConstants.maxProcessedMessages, greaterThanOrEqualTo(30000));
+    });
+
+    test('at the cap, expired ids go first and unexpired ones are kept', () {
+      var now = DateTime(2026);
+      final dedup = DeduplicationService(now: () => now);
+      for (var i = 0; i < 500; i++) {
+        dedup.markProcessed('stale_$i');
+      }
+      now = now.add(
+          const Duration(seconds: DeduplicationService.retentionSeconds + 1));
+      const live = MeshConstants.maxProcessedMessages - 500;
+      for (var i = 0; i < live; i++) {
+        dedup.markProcessed('live_$i');
+      }
+      expect(dedup.length, MeshConstants.maxProcessedMessages);
+
+      dedup.markProcessed('one_more');
+
+      // Every expired id is gone and nothing still inside the replay window
+      // was given up for it.
+      expect(dedup.length, live + 1);
+      expect(dedup.isProcessed('live_0'), isTrue);
+      expect(dedup.isProcessed('one_more'), isTrue);
+    });
+
+    test('with nothing expired, only as many of the oldest go as needed', () {
+      final dedup = DeduplicationService();
+      for (var i = 0; i < MeshConstants.maxProcessedMessages + 1; i++) {
+        dedup.markProcessed('id_$i');
+      }
+      expect(dedup.length, MeshConstants.maxProcessedMessages);
+      expect(dedup.isProcessed('id_0'), isFalse);
+      expect(dedup.isProcessed('id_1'), isTrue);
+    });
+
     test('re-marking an id refreshes it so it is not evicted as old', () {
       final dedup = DeduplicationService();
       dedup.markProcessed('keep');

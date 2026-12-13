@@ -57,13 +57,20 @@ class DeduplicationService {
     _processedMessages.remove(messageId);
   }
 
-  /// Evict oldest first, freeing 1000 slots at a time.
+  /// Over the cap: drop every expired id first, then, only if that was not
+  /// enough, the oldest ones still inside the replay window. Insertion order
+  /// is time order, so both are taken from the front. Giving up an unexpired
+  /// id reopens a replay for that packet, so no more go than needed.
   void _evictOldMessages() {
-    final removeCount =
-        _processedMessages.length - MeshConstants.maxProcessedMessages + 1000;
-    final oldest = _processedMessages.keys.take(removeCount).toList();
-    for (final key in oldest) {
-      _processedMessages.remove(key);
+    final now = _now();
+    while (_processedMessages.isNotEmpty) {
+      final oldest = _processedMessages.entries.first;
+      final expired = now.difference(oldest.value).inSeconds > retentionSeconds;
+      if (!expired &&
+          _processedMessages.length <= MeshConstants.maxProcessedMessages) {
+        break;
+      }
+      _processedMessages.remove(oldest.key);
     }
   }
 }
