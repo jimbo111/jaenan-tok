@@ -71,21 +71,18 @@ class _FakeMeshManager implements MeshManager {
     _channelsController.add(joinedChannels);
     return true;
   }
-
   @override
   bool hasDmSession(String toPeerId) => dmSessionReady;
 
   @override
   Future<bool> sendBroadcast(String text, {String? channelId}) {
     broadcasts.add((text: text, channelId: channelId));
-    addMessage(
-      MeshMessage(
-        channelId: channelId ?? 'lobby',
-        senderId: _myId,
-        senderNickname: 'me',
-        content: text,
-      ),
-    );
+    addMessage(MeshMessage(
+      channelId: channelId ?? 'lobby',
+      senderId: _myId,
+      senderNickname: 'me',
+      content: text,
+    ));
     return pendingSend?.future ?? Future.value(true);
   }
 
@@ -100,13 +97,13 @@ class _FakeMeshManager implements MeshManager {
 }
 
 MeshMessage _incoming(int i, {String channelId = 'lobby'}) => MeshMessage(
-  id: 'm$i',
-  channelId: channelId,
-  senderId: _otherId,
-  senderNickname: 'peer',
-  content: 'message $i',
-  timestamp: DateTime(2026, 1, 1, 12).add(Duration(minutes: i * 5)),
-);
+      id: 'm$i',
+      channelId: channelId,
+      senderId: _otherId,
+      senderNickname: 'peer',
+      content: 'message $i',
+      timestamp: DateTime(2026, 1, 1, 12).add(Duration(minutes: i * 5)),
+    );
 
 Future<void> _pumpChat(
   WidgetTester tester,
@@ -152,8 +149,9 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 600));
 }
 
-IconButton _sendButton(WidgetTester tester) =>
-    tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send));
+IconButton _sendButton(WidgetTester tester) => tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.send),
+    );
 
 void main() {
   group('providers', () {
@@ -170,15 +168,11 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(container.read(channelMessagesProvider('lobby')), hasLength(2));
-      expect(
-        container.read(bluetoothStateProvider).value,
-        BleMeshBluetoothState.authorized,
-      );
+      expect(container.read(bluetoothStateProvider).value,
+          BleMeshBluetoothState.authorized);
       expect(container.read(connectedPeersProvider).value, isEmpty);
-      expect(
-        container.read(channelLastMessageProvider('lobby'))?.content,
-        'message 2',
-      );
+      expect(container.read(channelLastMessageProvider('lobby'))?.content,
+          'message 2');
       expect(container.read(channelLastMessageProvider('#x')), isNull);
 
       // Later stream events still arrive after the seed.
@@ -191,16 +185,14 @@ void main() {
   group('ChatScreen protected hint', () {
     const hint = 'Others announce this channel as password-protected.';
 
-    testWidgets('no banner on a channel nobody announced as protected', (
-      tester,
-    ) async {
+    testWidgets('no banner on a channel nobody announced as protected',
+        (tester) async {
       await _pumpChat(tester, _FakeMeshManager(), '#shelter');
       expect(find.text(hint), findsNothing);
     });
 
-    testWidgets('banner opens the password dialog and rejoins with the key', (
-      tester,
-    ) async {
+    testWidgets('banner opens the password dialog and rejoins with the key',
+        (tester) async {
       final manager = _FakeMeshManager()..hints.add('#vault');
       await _pumpChat(tester, manager, '#vault');
       expect(find.text(hint), findsOneWidget);
@@ -232,9 +224,8 @@ void main() {
   });
 
   group('ChatScreen send', () {
-    testWidgets('send is disabled for empty and whitespace-only input', (
-      tester,
-    ) async {
+    testWidgets('send is disabled for empty and whitespace-only input',
+        (tester) async {
       final manager = _FakeMeshManager();
       await _pumpChat(tester, manager, 'lobby');
 
@@ -253,9 +244,8 @@ void main() {
       expect(_sendButton(tester).onPressed, isNotNull);
     });
 
-    testWidgets('double tap on send sends once and clears the field', (
-      tester,
-    ) async {
+    testWidgets('double tap on send sends once and clears the field',
+        (tester) async {
       final manager = _FakeMeshManager()..pendingSend = Completer<bool>();
       await _pumpChat(tester, manager, 'lobby');
 
@@ -266,18 +256,15 @@ void main() {
       await tester.pump();
 
       expect(manager.broadcasts, [(text: 'hello', channelId: 'lobby')]);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty);
 
       manager.pendingSend!.complete(true);
       await _settle(tester);
     });
 
-    testWidgets('quick message chip ignores taps while a send is in flight', (
-      tester,
-    ) async {
+    testWidgets('quick message chip ignores taps while a send is in flight',
+        (tester) async {
       final manager = _FakeMeshManager()..pendingSend = Completer<bool>();
       await _pumpChat(tester, manager, MeshManager.emergencyChannelId);
 
@@ -310,9 +297,8 @@ void main() {
       expect(manager.broadcasts, isEmpty);
     });
 
-    testWidgets('DM without a session keeps the draft and sends nothing', (
-      tester,
-    ) async {
+    testWidgets('DM without a session keeps the draft and sends nothing',
+        (tester) async {
       final manager = _FakeMeshManager()..dmSessionReady = false;
       await _pumpChat(tester, manager, '@$_otherId');
 
@@ -323,17 +309,14 @@ void main() {
 
       expect(manager.directMessages, isEmpty);
       expect(manager.broadcasts, isEmpty);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'draft',
-      );
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'draft');
     });
   });
 
   group('ChatScreen list', () {
-    testWidgets('opens on the newest message of restored history', (
-      tester,
-    ) async {
+    testWidgets('opens on the newest message of restored history',
+        (tester) async {
       final manager = _FakeMeshManager()
         ..restore([for (var i = 0; i < 60; i++) _incoming(i)]);
       await _pumpChat(tester, manager, 'lobby');
@@ -399,29 +382,26 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
-    group('emergency app bar', () {
-      for (final (name, theme) in [
-        ('light', buildLightTheme()),
-        ('dark', buildDarkTheme()),
-      ]) {
-        testWidgets('title is white on the fixed red bar ($name theme)', (
-          tester,
-        ) async {
-          await _pumpChat(
-            tester,
-            _FakeMeshManager(),
-            MeshManager.emergencyChannelId,
-            theme: theme,
-          );
-          final title = find
-              .descendant(of: find.byType(AppBar), matching: find.byType(Text))
-              .first;
-          final style = DefaultTextStyle.of(
-            tester.element(title),
-          ).style.merge(tester.widget<Text>(title).style);
-          expect(style.color, Colors.white);
-        });
-      }
-    });
+  });
+
+  group('emergency app bar', () {
+    for (final (name, theme) in [
+      ('light', buildLightTheme()),
+      ('dark', buildDarkTheme()),
+    ]) {
+      testWidgets('title is white on the fixed red bar ($name theme)',
+          (tester) async {
+        await _pumpChat(
+            tester, _FakeMeshManager(), MeshManager.emergencyChannelId,
+            theme: theme);
+        final title = find
+            .descendant(of: find.byType(AppBar), matching: find.byType(Text))
+            .first;
+        final style = DefaultTextStyle.of(tester.element(title))
+            .style
+            .merge(tester.widget<Text>(title).style);
+        expect(style.color, Colors.white);
+      });
+    }
   });
 }
