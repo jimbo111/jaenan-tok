@@ -1,0 +1,183 @@
+<!doctype html>
+<!--
+  One App Store frame: headline, subhead and a raw app screenshot inside a
+  plain device frame. compose.py opens this page in headless Chrome once per
+  image and passes everything in the query string:
+
+    w, h      canvas size in px
+    shot      file URL of the raw screenshot
+    device    iphone | ipad            frame shape
+    dw        device width as a fraction of the canvas width
+    layout    top | bottom | full      where the device sits
+    anchor    center | left            left: the device starts at the margin
+                                       and may run off the right edge
+    lang      ko | en
+    h1        headline, lines separated by "|"
+    sub       subhead
+    fonts     file URL of the folder holding the Pretendard woff2 files
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --red: #E53935;      /* brand seed */
+    --ink: #140D0C;      /* device body */
+    --paper: #FFFFFF;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--red); }
+
+  /* --t is the type unit (set from the canvas size); --m the side margin. */
+  body {
+    position: relative;
+    font-family: "Pretendard", "Apple SD Gothic Neo", -apple-system, sans-serif;
+    color: var(--paper);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  .copy {
+    position: absolute;
+    left: var(--m);
+    right: var(--m);
+  }
+  h1 {
+    font-weight: 900;
+    font-size: calc(var(--t) * 12.6);
+    line-height: 1.12;
+    letter-spacing: -0.035em;
+    white-space: nowrap;
+    word-break: keep-all;
+  }
+  :lang(en) h1 { letter-spacing: -0.025em; line-height: 1.06; }
+  h1 span { display: block; }
+  p {
+    margin-top: calc(var(--t) * 3.6);
+    font-weight: 600;
+    font-size: calc(var(--t) * 4.5);
+    line-height: 1.32;
+    letter-spacing: -0.015em;
+    word-break: keep-all;
+    text-wrap: balance;
+    max-width: 22em;
+  }
+
+  .device {
+    position: absolute;
+    left: 50%;
+    width: var(--dw);
+    transform: translateX(-50%);
+    background: var(--ink);
+    padding: var(--bezel);
+    border-radius: calc(var(--screen-r) + var(--bezel));
+    /* A hairline so the body has an edge; no shadow on the flat field. */
+    box-shadow: inset 0 0 0 calc(var(--dw) * 0.0035) #3B2E2C;
+  }
+  .screen {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--screen-r);
+    background: var(--paper);
+  }
+  .screen img { display: block; width: 100%; height: auto; }
+
+  .device.iphone { --bezel: calc(var(--dw) * 0.021); --screen-r: calc(var(--dw) * 0.128); }
+  .device.ipad   { --bezel: calc(var(--dw) * 0.026); --screen-r: calc(var(--dw) * 0.022); }
+
+  /* Simulator screenshots leave the Dynamic Island out; draw it back in. */
+  .device.iphone .screen::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--dw) * 0.031);
+    left: 50%;
+    width: 30%;
+    aspect-ratio: 126 / 37;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: #000;
+  }
+
+  .anchor-left .device { left: var(--m); transform: none; }
+
+  /* top: copy above, device runs off the bottom edge. */
+  .top .copy, .full .copy { top: calc(var(--t) * 12.5); }
+  .top .device { top: calc(var(--t) * 61); }
+
+  /* bottom: device hangs from the top edge, copy below it. */
+  .bottom .copy { bottom: calc(var(--t) * 12); }
+  .bottom .device { bottom: calc(var(--t) * 60); }
+
+  /* full: the whole device, for screens that matter top to bottom. */
+  .full .device { top: calc(var(--t) * 61); }
+</style>
+</head>
+<body>
+  <div class="copy"><h1 id="h1"></h1><p id="sub"></p></div>
+  <div class="device" id="device"><div class="screen"><img id="shot" alt=""></div></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const W = +q.get('w'), H = +q.get('h');
+  const root = document.documentElement;
+  const layout = q.get('layout') || 'top';
+
+  // Type scales with the narrower of the width and half the height, so a
+  // tall phone canvas and a squat tablet canvas get the same proportions.
+  const t = Math.min(W, H * 0.5) / 100;
+  root.style.setProperty('--t', t + 'px');
+  root.lang = q.get('lang') || 'ko';
+  const anchor = q.get('anchor') || 'center';
+  document.body.className = `${layout} anchor-${anchor}`;
+
+  const fonts = q.get('fonts');
+  if (fonts) {
+    const css = [['Black', 900], ['ExtraBold', 800], ['SemiBold', 600], ['Medium', 500]]
+      .map(([name, weight]) =>
+        `@font-face{font-family:"Pretendard";font-weight:${weight};` +
+        `src:url("${fonts}/Pretendard-${name}.woff2") format("woff2");}`)
+      .join('');
+    document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
+  }
+
+  const device = document.getElementById('device');
+  device.classList.add(q.get('device') || 'iphone');
+
+  const h1 = document.getElementById('h1');
+  for (const line of (q.get('h1') || '').split('|')) {
+    h1.appendChild(Object.assign(document.createElement('span'), { textContent: line }));
+  }
+  document.getElementById('sub').textContent = q.get('sub') || '';
+
+  const shot = document.getElementById('shot');
+  shot.src = q.get('shot');
+
+  function place() {
+    let dw = (+q.get('dw') || 0.84) * W;
+    if (layout === 'full') {
+      // Fit the whole device between the copy and a bottom margin.
+      const room = H - t * 61 - t * 9;
+      const aspect = shot.naturalHeight / shot.naturalWidth;
+      dw = Math.min(dw, room / (aspect * 0.958 + 0.042));
+    }
+    root.style.setProperty('--dw', dw + 'px');
+    // Copy lines up with the device's edge, but never closer to the canvas
+    // edge than the type needs.
+    const margin = dw < W ? Math.min((W - dw) / 2, t * 9) : W * 0.08;
+    root.style.setProperty('--m', margin + 'px');
+
+    // Shrink the headline until its longest line fits the column.
+    const column = document.querySelector('.copy').clientWidth;
+    let size = t * 12.6;
+    h1.style.fontSize = size + 'px';
+    while (Math.max(...[...h1.children].map(s => s.scrollWidth), h1.scrollWidth) > column && size > t * 6) {
+      size -= t * 0.1;
+      h1.style.fontSize = size + 'px';
+    }
+  }
+
+  Promise.all([document.fonts.ready, shot.decode().catch(() => {})])
+    .then(() => document.fonts.load(`900 10px "Pretendard"`, h1.textContent).catch(() => {}))
+    .then(place);
+</script>
+</body>
+</html>
