@@ -184,12 +184,13 @@ A packet larger than one 182-byte BLE write (the smallest MTU in the field, v1.0
 ```
 Fragment = ordinary MeshPacket, type fragmentStart (0x05) / fragmentContinue (0x06) / fragmentEnd (0x07)
            sender = origin, timestamp = inner packet's, no recipient, Ed25519-signed by the origin
-Payload  = [8 B set id = SHA-256(inner packet)[0..8]] [1 B index] [1 B total] [≤ 86 B chunk]
+Payload  = [8 B set id = SHA-256(inner packet, TTL byte zeroed)[0..8]] [1 B index] [1 B total] [≤ 86 B chunk]
 ```
 
 - **Why signed:** v1.0.1 drops unsigned non-announce packets before relaying, but relays signed packets of the reserved fragment types. Only the origin can sign, so relays forward fragments unchanged and never split packets themselves.
-- **Sending:** packets that fit in one write are sent exactly as before. Larger packets are offered whole (so v1.0.1 peers on large-MTU links still receive them) and then as fragments, one write-with-response at a time. A send succeeds only if every fragment reached some link.
-- **Receiving:** fragments are relayed once each and buffered per set. When a set completes and its SHA-256 matches the set id, the inner packet goes through the normal receive pipeline (replay window, dedup, signature check or hold, delivery).
+- **Sending:** packets that fit in one write are sent exactly as before. Larger packets are offered whole (so v1.0.1 peers on large-MTU links still receive them) and then as fragments: one write-with-response at a time, 3 s timeout, 30 ms apart (v1.0.1 does not serialize its notifications). A send succeeds only if every fragment reached some link.
+- **Receiving:** fragments are relayed once each and buffered per set; they are not signature-checked on arrival, so a long message costs one verification (the inner packet). A node that already has the packet skips collecting its fragments. When a set completes and hashes to its set id, the inner packet goes through the normal receive pipeline (replay window, dedup, signature check or hold, delivery) and is relayed whole once for large-MTU v1.0.1 neighbors.
+- **Forged fragments:** a set that fails the hash is kept. Each index holds up to 2 candidate chunks and completion tries the combinations; a fragment that conflicts with a stored chunk is signature-checked when the sender's key is known. Residual: with an unknown key, two forgeries for one index arriving before the genuine fragment still stop that set.
 - **Bounds:** 24 fragments per set (2,064-byte inner packet, about 1,900 bytes of text); 4 unfinished sets per arrival link, 12 in total, 16 KB buffered; 30 s per set; the flooding link's oldest set is evicted first. Malformed fragments never throw.
 
 ---
@@ -280,8 +281,8 @@ A packet is dropped if either id is already marked.
 ## Emergency Features
 
 - **SOS text** is wire format, not UI text: `[SOS] 구조 요청 <lat>,<lng> ±<m>m` (at most 87 UTF-8 bytes, so the packet fits one 182-byte write on `#긴급`). The `[SOS]` tag is what every version uses to raise an alert. Location shares use `📍 내 위치 <lat>,<lng> ±<m>m`. No map URL is sent; the receiver parses the coordinates (old v1.0.1 messages with a URL included) and offers "Open in Maps".
-- **Text 119** (`lib/features/emergency/emergency_sms.dart`) opens the SMS app with recipient 119 and the SOS text plus a map link. Shown after an SOS and from the emergency channel's tools sheet; needs no peers.
-- **Find me** (`find_me_screen.dart`) plays a generated two-tone siren in a loop, flashes the screen at 2 Hz (under the 3 Hz photosensitivity limit; steady when reduce-motion is on), keeps the screen awake and raises brightness. Everything stops on Stop, back, backgrounding and dispose.
+- **Text 119** (`lib/features/emergency/emergency_sms.dart`) opens the SMS app with recipient 119 and the SOS text plus a map link (`sms:119&body=` on iOS, `?body=` on Android). Shown after an SOS (as the primary action when the SOS could not be sent) and from the emergency channel's tools sheet; needs no peers. If no messaging app opens, a "Call 119" action is offered.
+- **Find me** (`find_me_screen.dart`) plays a generated two-tone siren in a loop (Android alarm stream, iOS playback session released on stop), flashes the screen at 2 Hz (under the 3 Hz photosensitivity limit; steady when reduce motion is on, including iOS Reduce Motion), keeps the screen awake and raises brightness. Everything stops on Stop, back, backgrounding and dispose.
 - **Relay reserve:** plaintext `#긴급` packets may use a 60/min reserve once the 300/min relay budget is spent.
 
 ---

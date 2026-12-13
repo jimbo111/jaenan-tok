@@ -5,10 +5,10 @@
 A full review of the app: BLE transport, mesh, crypto, storage and UI. Wire format, GATT UUIDs and the Noise handshake stay compatible with v1.0.1.
 
 **New:**
-- Message fragmentation: packets larger than one 182-byte BLE write are split into signed fragments and reassembled (up to 24 fragments, about 1,900 bytes of text), so the full 500-character message limit now works. Small packets are sent exactly as before.
+- Message fragmentation: packets larger than one 182-byte BLE write are split into signed fragments and reassembled (up to 24 fragments, about 1,900 bytes of text), so the full 500-character message limit now works. Small packets are sent exactly as before. Reassembly is bounded and tolerates forged fragments.
 - Compact SOS and location text (`[SOS] 구조 요청 37.566535,126.977969 ±15m`) that fits a single write to v1.0.1 peers; coordinates in received messages open in the device's map app.
-- "Text 119": after an SOS, or from the emergency channel, open the SMS app with the SOS and coordinates prefilled. Works without any peers.
-- "Find me": full-screen siren and screen flash for people who are trapped. The flash stays at 2 per second (under the 3 Hz seizure threshold) and is steady when reduce-motion is on.
+- "Text 119": after an SOS, or from the emergency channel, open the SMS app with the SOS and coordinates prefilled. Works without any peers; offers "Call 119" if no messaging app opens.
+- "Find me": full-screen siren and screen flash for people who are trapped. The siren uses the Android alarm stream so it sounds even with media volume off. The flash stays at 2 per second (under the 3 Hz seizure threshold) and is steady when reduce motion is on.
 - The emergency channel keeps a reserved relay budget, so SOS traffic is not crowded out on a busy mesh.
 
 **Security:**
