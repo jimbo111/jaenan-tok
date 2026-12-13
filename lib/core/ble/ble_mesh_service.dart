@@ -1418,18 +1418,29 @@ class BleMeshService {
     return true;
   }
 
-  /// [acknowledged] asks for a write with response where the peer's
-  /// characteristic offers it (every shipped build does). Used for
-  /// fragments: the peer's stack confirms each one, so none is dropped
-  /// silently from a full buffer, and the wait for the confirmation paces
-  /// the set.
+  /// How a write is issued. [acknowledged] asks for a write with response
+  /// where the peer's characteristic offers it ([canAcknowledge]; every
+  /// shipped build does). Used for fragments: the peer's stack confirms each
+  /// one, so none is dropped silently from a full buffer. The confirmation
+  /// gets 3 seconds instead of the plugin's 15: a healthy link answers
+  /// within a connection interval or two, and a half-dead one must not
+  /// stall the whole send. Every other write goes out as it always has.
+  @visibleForTesting
+  static ({bool withoutResponse, int timeout}) writeMode(
+          {required bool acknowledged, required bool canAcknowledge}) =>
+      acknowledged && canAcknowledge
+          ? (withoutResponse: false, timeout: 3)
+          : (withoutResponse: true, timeout: 15);
+
   Future<bool> _writeToLink(
       String linkKey, BluetoothCharacteristic characteristic, Uint8List data,
       {bool acknowledged = false}) async {
     try {
+      final mode = writeMode(
+          acknowledged: acknowledged,
+          canAcknowledge: characteristic.properties.write);
       await characteristic.write(data,
-          withoutResponse:
-              !(acknowledged && characteristic.properties.write));
+          withoutResponse: mode.withoutResponse, timeout: mode.timeout);
       return true;
     } catch (e) {
       // 스테일 특성 (피어가 연결 해제됐을 수 있음) 또는 MTU 초과

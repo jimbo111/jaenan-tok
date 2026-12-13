@@ -133,6 +133,17 @@ void main() {
     expect(frames, isEmpty);
   });
 
+  test('fragment writes are acknowledged with a 3 s timeout; other writes '
+      'are unchanged', () {
+    expect(BleMeshService.writeMode(acknowledged: true, canAcknowledge: true),
+        (withoutResponse: false, timeout: 3));
+    // A peer whose characteristic lacks the write property.
+    expect(BleMeshService.writeMode(acknowledged: true, canAcknowledge: false),
+        (withoutResponse: true, timeout: 15));
+    expect(BleMeshService.writeMode(acknowledged: false, canAcknowledge: true),
+        (withoutResponse: true, timeout: 15));
+  });
+
   test('with no link nothing is sent', () async {
     expect(await service.sendMessage(longText, channelId: 'lobby'), isFalse);
   });
