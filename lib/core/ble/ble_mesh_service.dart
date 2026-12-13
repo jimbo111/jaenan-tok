@@ -65,6 +65,17 @@ class BleMeshService {
   final Map<String, DateTime> _peerDisconnectedAt = {};
 
   final DeduplicationService _dedup = DeduplicationService();
+
+  /// signedIds already relayed. Separate from [_dedup] because that mark
+  /// can be cleared again (a packet pushed out of the unverified hold may be
+  /// held anew for delivery), while this one never is: a packet goes out on
+  /// the air at most once, however often it comes back.
+  final DeduplicationService _relayed = DeduplicationService();
+
+  /// Receives every relayed packet and stands in for a connected link, so
+  /// relaying can be tested without a radio.
+  @visibleForTesting
+  void Function(MeshPacket relayed)? debugRelaySink;
   final EncryptionService _encryption = EncryptionService.instance;
   final RateLimiter _rateLimiter = RateLimiter.instance;
   final Map<String, List<StreamSubscription>> _deviceSubscriptions = {};
@@ -727,7 +738,7 @@ class BleMeshService {
   /// dedup mark so the same bytes arriving again (another relay's copy) get
   /// a new chance; otherwise a flood that fills the hold would make every
   /// packet it pushes out undeliverable for the whole dedup retention.
-  /// A re-received copy is relayed again, within the global relay budget.
+  /// A re-received copy is not relayed again (see [_relayed]).
   void _forgetHeld(MeshPacket packet) => _dedup.unmarkProcessed(packet.signedId);
 
   /// Verifies and delivers held packets from [peerId] once its key is known.
@@ -1229,12 +1240,15 @@ class BleMeshService {
         _bytesEqual(recipient, IdentityService.instance.myPeerIdBytes)) {
       return;
     }
-    if (!hasAnyConnectedPeer) return;
+    if (!hasAnyConnectedPeer && debugRelaySink == null) return;
+    if (_relayed.isProcessed(packet.signedId)) return;
     if (!_rateLimiter.allowRelay()) return;
+    _relayed.markProcessed(packet.signedId);
 
     final relayed = packet.decrementTtl();
     final data = relayed.toBinaryData();
     if (data == null) return;
+    debugRelaySink?.call(relayed);
 
     // Skip the link the packet came in on and the origin's own link. The
     // origin differs from the previous hop for anything already relayed once.

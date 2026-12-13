@@ -637,6 +637,63 @@ void main() {
     });
   });
 
+  group('relay', () {
+    late List<MeshPacket> relayed;
+
+    setUp(() {
+      relayed = [];
+      service.relayEnabled = true;
+      service.debugRelaySink = relayed.add;
+    });
+    tearDown(() {
+      service.relayEnabled = false;
+      service.debugRelaySink = null;
+    });
+
+    MeshPacket text(_RemotePeer peer, String body) => MeshPacket(
+          type: MessageType.message,
+          senderId: peer.idBytes,
+          payload: PayloadCodec.encodeTextMessage(body, 'lobby'),
+        );
+
+    test('a packet is relayed once with its TTL lowered', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      relayed.clear();
+
+      final packet = await peer.sign(text(peer, 'hop'));
+      await service.debugProcessPacket(packet);
+      await service.debugProcessPacket(packet);
+
+      expect(relayed.map((p) => p.signedId), [packet.signedId]);
+      expect(relayed.single.ttl, packet.ttl - 1);
+    });
+
+    test('a held packet pushed out and received again is not relayed twice',
+        () async {
+      final peer = await newPeer();
+      final attacker = await newPeer();
+      final packet = await peer.sign(text(peer, 'loop'));
+      await service.debugProcessPacket(packet);
+
+      for (var i = 0; i < BleMeshService.maxUnverifiedHold; i++) {
+        final ghost = _RemotePeer(
+            Uint8List.fromList([0xB1, 0, 0, 0, 0, 0, i, nextId++]),
+            attacker.keyPair,
+            attacker.signingPublicKey);
+        await service.debugProcessPacket(await attacker.sign(text(ghost, 'x')));
+      }
+      // Evicted from the hold, so it is processed again...
+      await service.debugProcessPacket(packet);
+
+      // ...but it goes out on the air only once.
+      expect(relayed.where((p) => p.signedId == packet.signedId), hasLength(1));
+      // It can still be delivered.
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      expect(delegate.messages.map((m) => m.content), ['loop']);
+    });
+  });
+
   group('untrusted input', () {
     test('leave from an unknown sender is ignored', () async {
       final stranger = await newPeer();
