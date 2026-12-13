@@ -75,9 +75,18 @@ class MeshConstants {
   /// 기본 채널
   static const String defaultChannel = 'lobby';
 
-  /// 타임스탬프 허용 오차 (미래, 초)
-  static const int timestampFutureTolerance = 60;
+  /// How far ahead of our clock a packet's timestamp may be (seconds).
+  ///
+  /// Phones in a disaster have no network time and their clocks drift or are
+  /// set by hand. With a tight bound, everything from a phone whose clock
+  /// runs fast was dropped, its SOS included. Ten minutes covers ordinary
+  /// drift; the cost is that a captured packet stays replayable to peers
+  /// that have not seen it for that much longer, and dedup keeps ids for
+  /// this long on top of the expiry (see DeduplicationService).
+  static const int timestampFutureTolerance = 600;
 
-  /// 타임스탬프 최대 나이 (초)
-  static const int timestampMaxAge = 300;
+  /// Oldest announce accepted (seconds). The same allowance as above for a
+  /// clock that runs slow: without the announce, nothing from that sender
+  /// can be verified.
+  static const int timestampMaxAge = 600;
 }

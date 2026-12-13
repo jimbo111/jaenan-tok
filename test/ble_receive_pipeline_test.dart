@@ -61,10 +61,14 @@ class _RemotePeer {
   }
 
   MeshPacket announce(
-      {String nickname = 'remote', Uint8List? signingKey, Uint8List? staticKey}) {
+      {String nickname = 'remote',
+      Uint8List? signingKey,
+      Uint8List? staticKey,
+      int? timestamp}) {
     return MeshPacket(
       type: MessageType.announce,
       senderId: idBytes,
+      timestamp: timestamp,
       payload: PayloadCodec.encodeAnnounce(
         nickname: nickname,
         publicKey: staticKey ?? Uint8List(32),
@@ -323,13 +327,34 @@ void main() {
   });
 
   group('replay and dedup', () {
+    for (final (label, skew) in [
+      ('ahead', const Duration(minutes: 5)),
+      ('behind', const Duration(minutes: -5)),
+    ]) {
+      test('a sender whose clock is 5 minutes $label is still delivered',
+          () async {
+        final peer = await newPeer();
+        final theirNow = DateTime.now().add(skew).millisecondsSinceEpoch;
+        await service.debugProcessPacket(
+            await peer.sign(peer.announce(timestamp: theirNow)));
+        await service.debugProcessPacket(await peer.sign(MeshPacket(
+          type: MessageType.message,
+          senderId: peer.idBytes,
+          timestamp: theirNow,
+          payload: PayloadCodec.encodeTextMessage('SOS', 'lobby'),
+        )));
+
+        expect(delegate.messages.map((m) => m.content), ['SOS']);
+      });
+    }
+
     test('message older than the dedup expiry or from the future is dropped',
         () async {
       final peer = await newPeer();
       await service.debugProcessPacket(await peer.sign(peer.announce()));
       final now = DateTime.now().millisecondsSinceEpoch;
 
-      for (final ts in [now - 2 * 3600 * 1000, now + 10 * 60 * 1000]) {
+      for (final ts in [now - 2 * 3600 * 1000, now + 20 * 60 * 1000]) {
         await service.debugProcessPacket(await peer.sign(MeshPacket(
           type: MessageType.message,
           senderId: peer.idBytes,
