@@ -224,13 +224,14 @@ Heartbeat: Every 30s + on resume, all joined channels re-announced
 
 ## Message Deduplication
 
-**Three-layer defense:**
+`DeduplicationService` is an exact, insertion-ordered map of processed ids. Entries expire after the replay window (1 hour + 60 s future tolerance) and the map is capped at 10,000 ids, oldest evicted first.
 
-1. **Bloom filter** (O(1)) — fast negative check. If not in filter → definitely new.
-2. **HashMap** — exact confirmation. If Bloom says "maybe" but HashMap has no entry → false positive, accept.
-3. **Expiry** — entries older than 1 hour evicted from HashMap.
+The receive path keeps two ids per packet:
 
-**Dual-path race prevention:** `markProcessed()` called immediately after `isProcessed()` check, before any `await`. This prevents the Central and Peripheral receive paths from both processing the same packet.
+1. **`signedId`** — hash of the signed fields plus the signature. Marked synchronously on receipt, before any `await`, so the Central and Peripheral receive paths cannot both process (or relay) the same packet.
+2. **`messageId`** — does not cover the signature, so anyone can produce a packet with a given `messageId`. Marked only after the signature verifies (direct path, release from the unverified hold, announces). A forged or tampered copy therefore never makes the genuine packet look like a duplicate.
+
+A packet is dropped if either id is already marked.
 
 ---
 
@@ -238,8 +239,10 @@ Heartbeat: Every 30s + on resume, all joined channels re-announced
 
 ### Inbound (receive path)
 ```
-BLE packet → (1) Dedup + immediate mark → (2) Rate limit (30/peer/10s, 300 relay/min)
-  → (3) Signature verify → (4) Block check → (5) Keyword filter → (6) Channel membership → UI
+BLE packet → (1) Replay window → (2) Dedup (signedId mark) → (3) Sender blacklisted?
+  → (4) Signature verify (300 checks/10s global) → (5) Per-peer rate limit (30 verified/10s) + messageId mark
+  → (6) Block check → (7) Keyword filter → (8) Channel membership → UI
+Relay: 300/min global
 ```
 
 ### Outbound (send path)

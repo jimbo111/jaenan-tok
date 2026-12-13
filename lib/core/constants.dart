@@ -80,10 +80,4 @@ class MeshConstants {
 
   /// 타임스탬프 최대 나이 (초)
   static const int timestampMaxAge = 300;
-
-  /// 블룸 필터 예상 크기
-  static const int bloomFilterExpectedSize = 10000;
-
-  /// 블룸 필터 오탐율
-  static const double bloomFilterFalsePositiveRate = 0.01;
 }

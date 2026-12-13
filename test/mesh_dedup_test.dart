@@ -5,12 +5,12 @@ import 'package:jaenan_tok/core/mesh/deduplication.dart';
 void main() {
   group('DeduplicationService', () {
     test('ids still held after many inserts are reported as processed', () {
-      // Regression: the bloom filter used to be rebuilt with only the 1000
-      // newest ids once it saw more than bloomFilterExpectedSize inserts,
+      // Regression: a bloom filter in front of the map used to be rebuilt
+      // with only the 1000 newest ids once it saw more than 10000 inserts,
       // while the exact map still held ~9000 ids. Those ids then looked new
       // again and were re-delivered and re-relayed.
       final dedup = DeduplicationService();
-      const total = MeshConstants.bloomFilterExpectedSize + 1;
+      const total = 10001;
       for (var i = 0; i < total; i++) {
         dedup.markProcessed('id_$i');
       }

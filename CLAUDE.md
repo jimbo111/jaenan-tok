@@ -32,8 +32,7 @@ jaenan_tok/
         noise_handshake.dart     # Noise XX state machine + transport
       mesh/
         mesh_manager.dart        # High-level API (send, receive, channels, peers)
-        deduplication.dart       # Bloom filter + HashMap dedup
-        bloom_filter.dart        # Probabilistic set membership
+        deduplication.dart       # Exact, insertion-ordered id map with expiry
       protocol/
         packet.dart              # Binary packet serialization
         payload_codec.dart       # Message/announce/channelAnnounce payload encoding
@@ -64,8 +63,8 @@ jaenan_tok/
 
 1. **Singleton services** — `MeshManager`, `BleMeshService`, `EncryptionService`, `IdentityService` are singletons. Riverpod wraps them as `Provider<T>` for UI access.
 2. **Immutable stream snapshots** — All `StreamController.add()` calls emit `List.unmodifiable(List.of(...))` to prevent concurrent modification.
-3. **Immediate dedup** — `markProcessed()` runs synchronously before any `await` to prevent dual-path (Central+Peripheral) duplicate delivery.
-4. **Relay opt-in** — Users must consent to relay. Budget: 300 relays/min global, 30 msgs/peer/10s.
+3. **Two-id dedup** — `markProcessed(packet.signedId)` (signed fields + signature) runs synchronously before any `await` to prevent dual-path (Central+Peripheral) duplicate delivery. `messageId` does not cover the signature and is marked only after the signature verifies, so a forged copy cannot shadow the genuine packet.
+4. **Relay opt-in** — Users must consent to relay. Budget: 300 relays/min global, 30 verified msgs/peer/10s (counted after signature verification), 300 signature checks/10s global.
 5. **No plaintext DM** — DMs require completed Noise XX handshake. No fallback.
 6. **Scan stability** — `_isScanning` flag prevents stop/start loops. Only `_forceRestartScanning()` (on resume) resets the scan. Heartbeat every 30s via cleanup timer.
 7. **Channel sync** — Channels broadcast via `channelAnnounce` packets. Discovered channels shown with "참여" button. Password-protected status preserved across mesh.

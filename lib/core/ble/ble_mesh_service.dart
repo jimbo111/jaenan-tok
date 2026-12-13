@@ -38,7 +38,7 @@ abstract class BleMeshDelegate {
 ///
 /// 기능:
 /// - BLE 스캐닝 및 연결
-/// - 메시 릴레이 (TTL + 블룸 필터 중복 검출)
+/// - 메시 릴레이 (TTL + 중복 검출)
 /// - 피어 관리 및 생명주기
 /// - 패킷 직렬화/역직렬화
 class BleMeshService {

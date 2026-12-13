@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:jaenan_tok/core/mesh/bloom_filter.dart';
 import 'package:jaenan_tok/core/mesh/deduplication.dart';
 import 'package:jaenan_tok/core/safety/rate_limiter.dart';
 import 'package:jaenan_tok/core/safety/keyword_filter.dart';
@@ -10,54 +9,6 @@ import 'package:jaenan_tok/core/protocol/message_type.dart';
 import 'package:jaenan_tok/core/protocol/payload_codec.dart';
 
 void main() {
-  group('BloomFilter stress', () {
-    test('10,000 insertions with <1% false positive rate', () {
-      final bf = BloomFilter(expectedSize: 10000, falsePositiveRate: 0.01);
-
-      // Insert 10,000 unique IDs
-      for (int i = 0; i < 10000; i++) {
-        bf.add('msg_$i');
-      }
-
-      // All inserted should be found
-      for (int i = 0; i < 10000; i++) {
-        expect(bf.contains('msg_$i'), isTrue, reason: 'msg_$i should be found');
-      }
-
-      // Check false positive rate on 10,000 never-inserted IDs
-      int falsePositives = 0;
-      for (int i = 10000; i < 20000; i++) {
-        if (bf.contains('msg_$i')) falsePositives++;
-      }
-
-      final fpRate = falsePositives / 10000;
-      printOnFailure('Bloom filter false positive rate: ${(fpRate * 100).toStringAsFixed(2)}%');
-      expect(fpRate, lessThan(0.02)); // Allow 2% margin
-    });
-
-    test('rotation triggers correctly', () {
-      final bf = BloomFilter(expectedSize: 100, falsePositiveRate: 0.01);
-
-      for (int i = 0; i < 101; i++) {
-        bf.add('item_$i');
-      }
-
-      expect(bf.needsRotation, isTrue);
-    });
-
-    test('bulk add performance', () {
-      final bf = BloomFilter(expectedSize: 10000, falsePositiveRate: 0.01);
-      final items = List.generate(5000, (i) => 'bulk_$i');
-
-      final sw = Stopwatch()..start();
-      bf.bulkAdd(items);
-      sw.stop();
-
-      printOnFailure('Bulk add 5000 items: ${sw.elapsedMilliseconds}ms');
-      expect(sw.elapsedMilliseconds, lessThan(1000)); // Should be < 1s
-    });
-  });
-
   group('DeduplicationService stress', () {
     test('10,000 messages processed without error', () {
       final dedup = DeduplicationService();
@@ -343,34 +294,6 @@ void main() {
     test('rejects malformed announce', () {
       expect(PayloadCodec.decodeAnnounce(Uint8List(0)), isNull);
       expect(PayloadCodec.decodeAnnounce(Uint8List(10)), isNull);
-    });
-  });
-
-  group('Memory pressure simulation', () {
-    test('bloom filter under sustained load', () {
-      final bf = BloomFilter(expectedSize: 10000, falsePositiveRate: 0.01);
-
-      final sw = Stopwatch()..start();
-
-      // Simulate 72 hours of messages at 1/second = ~260,000
-      // We'll do 50,000 as a proxy
-      for (int i = 0; i < 50000; i++) {
-        bf.add('sustained_$i');
-        if (bf.needsRotation) {
-          // Simulate rotation
-          final newBf = BloomFilter(
-              expectedSize: 10000, falsePositiveRate: 0.01);
-          // Keep recent 1000
-          for (int j = i - 1000; j <= i; j++) {
-            if (j >= 0) newBf.add('sustained_$j');
-          }
-          break; // Rotation triggered, test passes
-        }
-      }
-
-      sw.stop();
-      printOnFailure('Sustained load test: ${sw.elapsedMilliseconds}ms');
-      expect(sw.elapsedMilliseconds, lessThan(5000));
     });
   });
 }
