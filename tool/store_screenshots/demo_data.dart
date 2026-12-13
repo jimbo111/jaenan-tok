@@ -99,6 +99,18 @@ class DemoData {
         recipientId: myPeerId),
   ];
 
+  bool _inEmergency(MeshMessage m) => m.channelId == emergency;
+
+  /// The preview opens on the emergency channel with only its first
+  /// message; the rest arrive on camera.
+  List<MeshMessage> get previewOpening => [
+        for (final m in messages)
+          if (!_inEmergency(m) || m == messages.firstWhere(_inEmergency)) m,
+      ];
+
+  List<MeshMessage> get previewArrivals =>
+      messages.where(_inEmergency).skip(1).take(4).toList();
+
   static MeshPeer _peer(String id, String nickname, int rssi) =>
       MeshPeer(id: id, nickname: nickname, rssi: rssi, isConnected: true);
 

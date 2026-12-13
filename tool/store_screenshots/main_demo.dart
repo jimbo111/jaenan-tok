@@ -28,7 +28,22 @@ import 'package:jaenan_tok/widgets/jaenan_toast.dart';
 import 'demo_data.dart';
 
 /// One screenshot each. Names match the output files.
-enum Scene { emergency, home, tools, dm, peers, findme }
+enum Scene {
+  emergency,
+  home,
+  tools,
+  dm,
+  peers,
+
+  /// Find-me signal held on the white phase of its strobe.
+  findme,
+
+  /// Find-me signal held on the black phase.
+  findmeDark,
+
+  /// The self-driving walkthrough recorded for the App Preview video.
+  preview,
+}
 
 /// Scene settings written by capture.sh into the app's tmp directory as
 /// `KEY=value` lines. Environment variables passed through `simctl launch`
@@ -52,8 +67,6 @@ String _setting(String name, String fromDefine, String fallback) {
 }
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-
   final scene = Scene.values.byName(
     _setting('SHOT', const String.fromEnvironment('SHOT'), 'home'),
   );
@@ -63,11 +76,47 @@ void main() {
       _setting('SHOT_THEME', const String.fromEnvironment('SHOT_THEME'), 'light') ==
           'dark';
   final data = DemoData.forLanguage(language);
+  final manager = DemoMeshManager(
+    data,
+    initial: scene == Scene.preview ? data.previewOpening : data.messages,
+    // The last peer comes into range on camera.
+    peerCount: scene == Scene.preview ? data.peers.length - 1 : null,
+  );
 
+  // A still cannot show a strobe, so the two find-me stills hold one phase
+  // each: the screen's own strobe timer is allowed zero ticks (white) or
+  // exactly one (black). Every other timer runs normally.
+  final strobeTicks = switch (scene) {
+    Scene.findme => 0,
+    Scene.findmeDark => 1,
+    _ => null,
+  };
+  if (strobeTicks == null) {
+    _run(scene, language, dark, data, manager);
+    return;
+  }
+  runZoned(
+    () => _run(scene, language, dark, data, manager),
+    zoneSpecification: ZoneSpecification(
+      createPeriodicTimer: (self, parent, zone, period, callback) {
+        if (period != strobePhase) {
+          return parent.createPeriodicTimer(zone, period, callback);
+        }
+        if (strobeTicks == 0) return parent.createTimer(zone, period, () {});
+        late final Timer once;
+        return once = parent.createTimer(zone, period, () => callback(once));
+      },
+    ),
+  );
+}
+
+void _run(Scene scene, String language, bool dark, DemoData data,
+    DemoMeshManager manager) {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(
     ProviderScope(
       overrides: [
-        meshManagerProvider.overrideWithValue(DemoMeshManager(data)),
+        meshManagerProvider.overrideWithValue(manager),
         myPeerIdProvider.overrideWithValue(DemoData.myPeerId),
         myNicknameProvider.overrideWith((ref) => data.myNickname),
         dmConversationsProvider
@@ -78,6 +127,7 @@ void main() {
         locale: Locale(language),
         themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         data: data,
+        manager: manager,
       ),
     ),
   );
@@ -90,8 +140,10 @@ class DemoApp extends StatefulWidget {
     required this.locale,
     required this.themeMode,
     required this.data,
+    required this.manager,
   });
 
+  final DemoMeshManager manager;
   final Scene scene;
   final Locale locale;
   final ThemeMode themeMode;
@@ -118,17 +170,73 @@ class _DemoAppState extends State<DemoApp> {
     switch (widget.scene) {
       case Scene.tools:
         // What the home screen shows right after an SOS went out.
-        showEmergencyToolsSheet(
-          context,
-          status: AppLocalizations.of(context)!.sosSentWithLocation,
-          statusColor: JColors.emergency,
-          locationResolved: true,
-        );
+        _showSentSosSheet(context);
       case Scene.peers:
         _selectHomeTab(1);
-      case Scene.emergency || Scene.home || Scene.dm || Scene.findme:
+      case Scene.preview:
+        _playPreview();
+      case Scene.emergency ||
+            Scene.home ||
+            Scene.dm ||
+            Scene.findme ||
+            Scene.findmeDark:
         break;
     }
+  }
+
+  void _showSentSosSheet(BuildContext context) {
+    showEmergencyToolsSheet(
+      context,
+      status: AppLocalizations.of(context)!.sosSentWithLocation,
+      statusColor: JColors.emergency,
+      locationResolved: true,
+    );
+  }
+
+  /// The App Preview walkthrough. Times are seconds from the start; cut.py
+  /// places the captions from the same numbers (see preview.json).
+  ///
+  ///   0.0  emergency channel, messages arrive
+  ///   2.0  an SOS with coordinates arrives
+  ///   9.5  home, then the sheet shown after sending an SOS
+  ///  15.0  find-me signal (the app's own 2 Hz strobe; siren muted)
+  ///  19.5  nearby peers; one more comes into range at 21.3
+  void _playPreview() {
+    final navigator = _navigatorKey.currentState!;
+    final data = widget.data;
+    void at(double seconds, VoidCallback action) => Timer(
+          Duration(milliseconds: (seconds * 1000).round()),
+          action,
+        );
+
+    // Lets capture.sh line the recording up with the walkthrough.
+    File('${Directory.systemTemp.path}/preview_started_at')
+        .writeAsStringSync('${DateTime.now().millisecondsSinceEpoch}');
+
+    final arrivals = data.previewArrivals;
+    const arrivalTimes = [2.0, 3.6, 5.6, 7.4];
+    for (var i = 0; i < arrivals.length; i++) {
+      at(arrivalTimes[i], () => widget.manager.receive(arrivals[i]));
+    }
+    at(9.5, () {
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        (_) => false,
+      );
+    });
+    at(10.6, () => _showSentSosSheet(navigator.context));
+    at(15.0, () {
+      navigator.pop();
+      navigator.push(MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => FindMeScreen(effects: _SilentFindMeEffects()),
+      ));
+    });
+    at(19.5, () {
+      navigator.pop();
+      _selectHomeTab(1);
+    });
+    at(21.3, () => widget.manager.discover(data.peers.last));
   }
 
   /// The home screen keeps its tab index private, so select the tab through
@@ -147,9 +255,13 @@ class _DemoAppState extends State<DemoApp> {
   }
 
   Widget _home() => switch (widget.scene) {
-        Scene.emergency => const ChatScreen(channelId: DemoData.emergency),
+        Scene.emergency ||
+        Scene.preview =>
+          const ChatScreen(channelId: DemoData.emergency),
         Scene.dm => ChatScreen(channelId: widget.data.dmChannel),
-        Scene.findme => FindMeScreen(effects: _SilentFindMeEffects()),
+        Scene.findme ||
+        Scene.findmeDark =>
+          FindMeScreen(effects: _SilentFindMeEffects()),
         Scene.home || Scene.tools || Scene.peers => const HomeScreen(),
       };
 
@@ -164,18 +276,8 @@ class _DemoAppState extends State<DemoApp> {
       theme: buildLightTheme(),
       darkTheme: buildDarkTheme(),
       themeMode: widget.themeMode,
-      builder: (context, child) {
-        Widget app = JaenanToastHost(child: child ?? const SizedBox.shrink());
-        if (widget.scene == Scene.findme) {
-          // A still image cannot show a strobe. With reduce-motion on, the
-          // signal is a steady white screen, which is what gets captured.
-          app = MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: app,
-          );
-        }
-        return app;
-      },
+      builder: (context, child) =>
+          JaenanToastHost(child: child ?? const SizedBox.shrink()),
       home: _home(),
     );
   }
@@ -195,7 +297,27 @@ class _SilentFindMeEffects implements FindMeEffects {
 /// Sends are appended locally so the screens stay usable when poked at by
 /// hand; nothing leaves the device.
 class DemoMeshManager implements MeshManager {
-  DemoMeshManager(this._data) : _messages = List.of(_data.messages);
+  DemoMeshManager(
+    this._data, {
+    required List<MeshMessage> initial,
+    int? peerCount,
+  })  : _messages = List.of(initial),
+        _peers = _data.peers.take(peerCount ?? _data.peers.length).toList();
+
+  final List<MeshPeer> _peers;
+  final _peersController = StreamController<List<MeshPeer>>.broadcast();
+
+  /// A peer coming into range.
+  void discover(MeshPeer peer) {
+    _peers.add(peer);
+    _peersController.add(List.unmodifiable(_peers));
+  }
+
+  /// A message arriving from the mesh.
+  void receive(MeshMessage message) {
+    _messages.add(message);
+    _messagesController.add(List.unmodifiable(_messages));
+  }
 
   final DemoData _data;
   final List<MeshMessage> _messages;
@@ -207,9 +329,9 @@ class DemoMeshManager implements MeshManager {
   Stream<List<MeshMessage>> get messagesStream => _messagesController.stream;
 
   @override
-  List<MeshPeer> get connectedPeers => List.unmodifiable(_data.peers);
+  List<MeshPeer> get connectedPeers => List.unmodifiable(_peers);
   @override
-  Stream<List<MeshPeer>> get peersStream => const Stream.empty();
+  Stream<List<MeshPeer>> get peersStream => _peersController.stream;
   @override
   bool get hasAnyConnectedPeer => true;
 
@@ -256,7 +378,7 @@ class DemoMeshManager implements MeshManager {
   }
 
   void _append(String text, String channelId, String? recipientId) {
-    _messages.add(MeshMessage(
+    receive(MeshMessage(
       channelId: channelId,
       senderId: DemoData.myPeerId,
       senderNickname: _data.myNickname,
@@ -264,7 +386,6 @@ class DemoMeshManager implements MeshManager {
       recipientId: recipientId,
       deliveryStatus: DeliveryStatus.sent,
     ));
-    _messagesController.add(List.unmodifiable(_messages));
   }
 
   @override

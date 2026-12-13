@@ -1,0 +1,77 @@
+<!doctype html>
+<!--
+  One layer of the App Preview video, rendered by preview.py with headless
+  Chrome. The query string picks the layer:
+
+    layer=base     field, red block and the device body (opaque)
+    layer=caption  the headline alone on a transparent page
+    layer=mask     white rounded rectangle on black: the screen's shape
+
+  w, h: canvas. x, y, vw, vh: where the footage sits. r: screen corner
+  radius. bezel: device body thickness. h1: headline, "|" for a line break.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --red: #E53935; --ink: #151010; --field: #EDEEF0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { font-family: "Pretendard", "Apple SD Gothic Neo", sans-serif; }
+  .base { background: var(--field); }
+  .mask { background: #000; }
+  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: var(--red); }
+  .device { position: absolute; background: var(--ink); }
+  .screen { position: absolute; inset: 0; background: #fff; }
+  h1 {
+    position: absolute; left: 0; right: 0; top: 0;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; color: var(--ink); font-weight: 900;
+    line-height: 1.06; letter-spacing: -0.025em; white-space: pre-line;
+  }
+</style>
+</head>
+<body>
+<script>
+  const q = new URLSearchParams(location.search);
+  const n = (k) => Number(q.get(k));
+  const layer = q.get("layer");
+  document.body.className = layer;
+
+  const fonts = q.get("fonts");
+  if (fonts) {
+    const style = document.createElement("style");
+    style.textContent =
+      `@font-face{font-family:"Pretendard";font-weight:900;` +
+      `src:url("${fonts}/Pretendard-Black.woff2") format("woff2");}`;
+    document.head.appendChild(style);
+  }
+
+  if (layer === "mask") {
+    const screen = document.createElement("div");
+    screen.className = "screen";
+    screen.style.borderRadius = n("r") + "px";
+    document.body.appendChild(screen);
+  } else if (layer === "base") {
+    const band = document.createElement("div");
+    band.className = "band";
+    const device = document.createElement("div");
+    device.className = "device";
+    const b = n("bezel");
+    Object.assign(device.style, {
+      left: n("x") - b + "px", top: n("y") - b + "px",
+      width: n("vw") + 2 * b + "px", height: n("vh") + 2 * b + "px",
+      borderRadius: n("r") + b + "px",
+    });
+    document.body.append(band, device);
+  } else {
+    const h1 = document.createElement("h1");
+    h1.textContent = q.get("h1").replaceAll("|", "\n");
+    // The headline owns the space above the device.
+    h1.style.height = n("y") - n("bezel") + "px";
+    h1.style.fontSize = n("w") * 0.098 + "px";
+    document.body.appendChild(h1);
+  }
+</script>
+</body>
+</html>

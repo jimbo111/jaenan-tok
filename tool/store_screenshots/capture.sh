@@ -19,13 +19,18 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 # Outside the repo, so the copy is not picked up by `flutter analyze`.
 WORK="${WORK:-${TMPDIR:-/tmp}/jaenantok-store-screenshots/app}"
-RAW="${RAW:-$REPO/docs/appstore/재난톡/screenshots/_raw}"
+STORE="${STORE:-$REPO/docs/appstore/재난톡}"
+RAW="${RAW:-$STORE/screenshots/_raw}"
 BUNDLE_ID="com.jaenantok.storeshots"
 RUNTIME="${RUNTIME:-}"   # e.g. com.apple.CoreSimulator.SimRuntime.iOS-27-0; default: newest
 
 DEVICES="${DEVICES:-iphone-medium iphone-large iphone-duo ipad-13}"
-LANGS="${LANGS:-ko en}"
-SCENES="${SCENES:-emergency home tools dm peers findme}"
+LANGS="${LANGS:-en}"
+SCENES="${SCENES:-emergency home tools dm peers findme findmeDark}"
+# Devices and languages that also get an App Preview recording.
+PREVIEW_DEVICES="${PREVIEW_DEVICES-iphone-medium iphone-large ipad-13}"
+PREVIEW_LANGS="${PREVIEW_LANGS-en}"
+PREVIEW_SECONDS="${PREVIEW_SECONDS:-31}"
 THEME="${THEME:-light}"
 SETTLE="${SETTLE:-6}"
 
@@ -93,6 +98,34 @@ simulator_for() {
   echo "$udid"
 }
 
+now_ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
+
+# Records the self-driving "preview" scene. Writes preview.mov and
+# preview.offset: the seconds into the recording at which the walkthrough
+# started, so cut.py can line the captions up.
+record_preview() {
+  local udid="$1" container="$2" lang="$3" out="$4"
+  local log; log="$(mktemp)"
+  xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  rm -f "$container/tmp/preview_started_at" "$out/preview.mov"
+  printf 'SHOT=preview\nSHOT_LANG=%s\nSHOT_THEME=%s\n' "$lang" "$THEME" \
+    > "$container/tmp/store_shot.env"
+
+  xcrun simctl io "$udid" recordVideo --codec=h264 --force "$out/preview.mov" 2>"$log" &
+  local recorder=$!
+  until grep -q "Recording started" "$log"; do sleep 0.1; done
+  local recording_from; recording_from="$(now_ms)"
+
+  xcrun simctl launch "$udid" "$BUNDLE_ID" >/dev/null
+  sleep "$PREVIEW_SECONDS"
+  kill -INT "$recorder"; wait "$recorder" 2>/dev/null || true
+  rm -f "$log"
+
+  local started; started="$(cat "$container/tmp/preview_started_at")"
+  python3 -c "print(($started - $recording_from) / 1000)" > "$out/preview.offset"
+  echo "   $lang/preview ($(cat "$out/preview.offset")s in)"
+}
+
 capture_device() {
   local class="$1" udid
   # iPhone Duo needs a runtime this Xcode may not have installed yet.
@@ -124,6 +157,12 @@ capture_device() {
       echo "   $lang/$scene"
     done
   done
+  case " $PREVIEW_DEVICES " in *" $class "*)
+    for lang in $PREVIEW_LANGS; do
+      mkdir -p "$RAW/$class/$lang"
+      record_preview "$udid" "$container" "$lang" "$RAW/$class/$lang"
+    done ;;
+  esac
   xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
   if [ -z "${KEEP_BOOTED:-}" ]; then xcrun simctl shutdown "$udid"; fi
 }
