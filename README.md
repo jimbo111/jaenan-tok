@@ -54,6 +54,8 @@ The BLE, Noise and storage layers are covered by unit tests that run without a r
 
 ## Compatibility with v1.0.1
 
+> This section describes the code in this repository, which is based on v1.0.1. The App Store app is at 1.0.2 or later, whose long-message fragments use a different layout, so builds of this branch cannot exchange long messages with current store builds. Short messages, SOS alerts and DMs are unaffected.
+
 The wire format, GATT UUIDs and Noise handshake are unchanged, so new builds and v1.0.1 devices share one mesh:
 
 - Packets that fit in one 182-byte write are sent exactly as before. Larger packets go out whole and as signed fragments; v1.0.1 devices relay fragments but cannot reassemble them, so they only see long messages over links that negotiated a large MTU.

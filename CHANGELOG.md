@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+> **Status of this branch.** This review ran on the v1.0.1 source in this repository. The App Store app has since moved to 1.0.2, which already uses packet types 0x05-0x07 for its own fragment layout (16-bit index and total). The fragment format below is therefore not compatible with 1.0.2 and later store builds, and will not ship as written. The review fixes and emergency features are being carried into the next store release on top of 1.0.2's protocol; this branch is kept as the record of the review.
+
 A full review of the app: BLE transport, mesh, crypto, storage and UI. Wire format, GATT UUIDs and the Noise handshake stay compatible with v1.0.1.
 
 **New:**
