@@ -804,6 +804,7 @@ class BleMeshService {
     }
 
     var decryptedPayload = packet.payload;
+    String? keyChannelId;
     if (packet.recipientId != null) {
       // DM: always Noise-encrypted by the sender. Never fall back to treating
       // the payload as plaintext or channel ciphertext.
@@ -816,6 +817,7 @@ class BleMeshService {
           await _encryption.decryptFromAnyChannel(packet.payload);
       if (channelResult != null) {
         decryptedPayload = channelResult.plaintext;
+        keyChannelId = channelResult.channelId;
       }
     }
 
@@ -824,6 +826,17 @@ class BleMeshService {
     // A DM channel ID on a packet with no recipient is a plaintext broadcast
     // posing as a DM; MeshManager files messages by channel ID.
     if (packet.recipientId == null && decoded.channelId.startsWith('@')) return;
+    if (packet.recipientId == null) {
+      // The channel named inside the payload must be the one whose key
+      // decrypted it. Otherwise a member of one protected channel could post
+      // into any other channel, and a plaintext packet could post into a
+      // protected channel without knowing its password.
+      if (keyChannelId != null
+          ? decoded.channelId != keyChannelId
+          : _encryption.hasChannelKey(decoded.channelId)) {
+        return;
+      }
+    }
 
     final peer = _activePeers[peerId];
     final message = MeshMessage(

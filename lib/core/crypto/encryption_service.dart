@@ -257,6 +257,10 @@ class EncryptionService {
     return true;
   }
 
+  /// Whether a key is held for [channelId], i.e. the channel was joined
+  /// with a password.
+  bool hasChannelKey(String channelId) => _channelKeys.containsKey(channelId);
+
   /// 채널 암호화 (AES-256-GCM)
   Future<Uint8List?> encryptForChannel(
       Uint8List data, String channelId) async {

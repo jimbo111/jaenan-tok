@@ -4,6 +4,7 @@ import 'package:convert/convert.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jaenan_tok/core/ble/ble_mesh_service.dart';
+import 'package:jaenan_tok/core/crypto/encryption_service.dart';
 import 'package:jaenan_tok/core/crypto/identity_service.dart';
 import 'package:jaenan_tok/core/protocol/message_type.dart';
 import 'package:jaenan_tok/core/protocol/packet.dart';
@@ -397,6 +398,47 @@ void main() {
         payload: PayloadCodec.encodeTextMessage(
             'fake dm', '@${IdentityService.instance.myPeerId}'),
       )));
+      expect(delegate.messages, isEmpty);
+    });
+  });
+
+  group('channel binding', () {
+    final encryption = EncryptionService.instance;
+    late _RemotePeer peer;
+
+    setUpAll(() async {
+      await encryption.deriveChannelKey('pw', '#secret');
+    });
+    tearDownAll(() => encryption.removeChannelKey('#secret'));
+
+    setUp(() async {
+      peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+    });
+
+    Future<void> receive(Uint8List payload) async =>
+        service.debugProcessPacket(await peer.sign(MeshPacket(
+          type: MessageType.message,
+          senderId: peer.idBytes,
+          payload: payload,
+        )));
+
+    test('message encrypted with the channel key is delivered', () async {
+      await receive((await encryption.encryptForChannel(
+          PayloadCodec.encodeTextMessage('hi', '#secret'), '#secret'))!);
+      expect(delegate.messages.single.channelId, '#secret');
+    });
+
+    test('ciphertext that names a different channel inside is dropped',
+        () async {
+      await receive((await encryption.encryptForChannel(
+          PayloadCodec.encodeTextMessage('moved', 'lobby'), '#secret'))!);
+      expect(delegate.messages, isEmpty);
+    });
+
+    test('plaintext claiming a password-protected channel is dropped',
+        () async {
+      await receive(PayloadCodec.encodeTextMessage('injected', '#secret'));
       expect(delegate.messages, isEmpty);
     });
   });
