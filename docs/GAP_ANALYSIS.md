@@ -2,7 +2,7 @@
 
 **Date:** 2026-03-26 (updated 2026-03-26)
 **Auditors:** 3 specialized agents (Architecture, Product/Emergency, Security)
-**Status:** Critical gaps G1-G10, G14 FIXED. Verified by skeptical review agents.
+**Status:** Critical gaps G1-G10, G14 FIXED. G13, G15-G20 fixed in the 2026-12 review (see CHANGELOG "Unreleased"); G23 partly addressed by the find-me signal. Open: G8 (keys not in secure storage), G11, G12 (except fragmentation), G21, G22, G24-G26.
 
 ---
 
@@ -160,28 +160,28 @@ Most impactful missing: **deliveryAck** (user doesn't know if SOS was received) 
 
 ## MEDIUM — Important for Production
 
-### G13. Relay Consent Toggle is Cosmetic *(still open)*
+### G13. Relay Consent Toggle is Cosmetic *(fixed: `_relay()` returns early unless `relayEnabled`)*
 Settings has a relay toggle stored in SharedPreferences `relay_consent`, and the UI correctly shows enabled/disabled state with descriptive subtitles — but `BleMeshService._relay()` still relays unconditionally. The preference is never read in the BLE relay path.
 
-### G14. No Reconnection Backoff Strategy
+### G14. No Reconnection Backoff Strategy *(fixed: 2/5/10/30/60 s backoff)*
 Single retry after 2 seconds (`ble_mesh_service.dart:447`), no exponential backoff, error silently swallowed. In disaster conditions with intermittent connections, need 2s→5s→10s→30s with max 5+ retries.
 
-### G15. No Message Fragmentation
+### G15. No Message Fragmentation *(fixed: origin-signed fragments, see architecture.md)*
 BLE MTU ~182 bytes on iOS. Protocol header ~40 bytes → ~140 bytes payload max. GPS coordinates + message text easily exceeds this. Long messages fail silently.
 
-### G16. No Timestamp Validation on Message Packets
+### G16. No Timestamp Validation on Message Packets *(fixed: 1 h past / 10 min future window)*
 Only validated on `announce` packets. Regular `message` packets have no timestamp check. Allows replay attacks after dedup window (1 hour) expires.
 
-### G17. Relay Forwards Unverified Packets
+### G17. Relay Forwards Unverified Packets *(mitigated: bad signatures from known senders are not relayed; unknown-key packets are relayed once for v1.0.1 multi-hop, within the relay budget)*
 `_relay()` is called unconditionally after processing. Malformed, unsigned, or forged packets are amplified across the entire mesh.
 
-### G18. MessageId Excludes Signature (Suppression Attack)
+### G18. MessageId Excludes Signature (Suppression Attack) *(fixed: two-id dedup, messageId marked only after verification)*
 `messageId = SHA256(type + senderId + timestamp + payload)` — signature not included. Attacker can replace signature on a legitimate packet; their version has the same messageId and arrives first, causing the legitimate version to be deduped and dropped.
 
-### G19. ReportService Not Initialized on Startup
+### G19. ReportService Not Initialized on Startup *(fixed: initialized in MeshManager.start)*
 `ReportService.initialize()` is never called during app boot. Previously saved reports are silently lost on restart.
 
-### G20. Stream Providers Start in AsyncLoading Until First Event
+### G20. Stream Providers Start in AsyncLoading Until First Event *(fixed: providers seed current state)*
 `bluetoothStateProvider`, `connectedPeersProvider`, etc. are StreamProviders wrapping broadcast controllers that only emit on change. Initial state is `AsyncLoading` indefinitely until first event.
 
 ---
@@ -194,7 +194,7 @@ Phase 3 planned "오프라인 재난 정보" but never implemented.
 ### G22. No Emergency Mode (Large Text, High Contrast)
 No accessibility mode for injured/elderly users in disaster conditions.
 
-### G23. No Flashlight SOS Morse Code
+### G23. No Flashlight SOS Morse Code *(partly: find-me siren + screen flash; camera flash not used)*
 Phone camera flash as physical rescue signal.
 
 ### G24. No Mesh Network Visualization

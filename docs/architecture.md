@@ -96,6 +96,10 @@ HomeScreen (bottom nav: Channels | Peers)
    ├─ Channel mode (#name) → sendBroadcast() (AES-GCM if protected)
    ├─ Message bubbles (long-press → copy/report/block)
    ├─ Quick message chips (emergency channel only)
+   ├─ Emergency tools sheet (emergency channel app bar; also shown after an SOS)
+   │  ├─ Text 119 → SMS app with SOS text + coordinates
+   │  └─ Find me → FindMeScreen (siren + screen flash)
+   ├─ "Open in Maps" on messages with coordinates
    └─ Location share button
 ```
 
@@ -170,6 +174,23 @@ Offset  Size  Field
 ```
 
 **Signed data** = version + type + timestamp + senderId + [recipientId] + payload (excludes TTL for relay compatibility).
+
+---
+
+## Fragmentation
+
+A packet larger than one 182-byte BLE write (the smallest MTU in the field, v1.0.1 Android links) is split by its origin into fragments. See the header comment in `lib/core/protocol/fragmentation.dart` for the full rationale.
+
+```
+Fragment = ordinary MeshPacket, type fragmentStart (0x05) / fragmentContinue (0x06) / fragmentEnd (0x07)
+           sender = origin, timestamp = inner packet's, no recipient, Ed25519-signed by the origin
+Payload  = [8 B set id = SHA-256(inner packet)[0..8]] [1 B index] [1 B total] [≤ 86 B chunk]
+```
+
+- **Why signed:** v1.0.1 drops unsigned non-announce packets before relaying, but relays signed packets of the reserved fragment types. Only the origin can sign, so relays forward fragments unchanged and never split packets themselves.
+- **Sending:** packets that fit in one write are sent exactly as before. Larger packets are offered whole (so v1.0.1 peers on large-MTU links still receive them) and then as fragments, one write-with-response at a time. A send succeeds only if every fragment reached some link.
+- **Receiving:** fragments are relayed once each and buffered per set. When a set completes and its SHA-256 matches the set id, the inner packet goes through the normal receive pipeline (replay window, dedup, signature check or hold, delivery).
+- **Bounds:** 24 fragments per set (2,064-byte inner packet, about 1,900 bytes of text); 4 unfinished sets per arrival link, 12 in total, 16 KB buffered; 30 s per set; the flooding link's oldest set is evicted first. Malformed fragments never throw.
 
 ---
 
@@ -256,6 +277,15 @@ A packet is dropped if either id is already marked.
 
 ---
 
+## Emergency Features
+
+- **SOS text** is wire format, not UI text: `[SOS] 구조 요청 <lat>,<lng> ±<m>m` (at most 87 UTF-8 bytes, so the packet fits one 182-byte write on `#긴급`). The `[SOS]` tag is what every version uses to raise an alert. Location shares use `📍 내 위치 <lat>,<lng> ±<m>m`. No map URL is sent; the receiver parses the coordinates (old v1.0.1 messages with a URL included) and offers "Open in Maps".
+- **Text 119** (`lib/features/emergency/emergency_sms.dart`) opens the SMS app with recipient 119 and the SOS text plus a map link. Shown after an SOS and from the emergency channel's tools sheet; needs no peers.
+- **Find me** (`find_me_screen.dart`) plays a generated two-tone siren in a loop, flashes the screen at 2 Hz (under the 3 Hz photosensitivity limit; steady when reduce-motion is on), keeps the screen awake and raises brightness. Everything stops on Stop, back, backgrounding and dispose.
+- **Relay reserve:** plaintext `#긴급` packets may use a 60/min reserve once the 300/min relay budget is spent.
+
+---
+
 ## Safety Pipeline
 
 ### Inbound (receive path)
@@ -263,7 +293,7 @@ A packet is dropped if either id is already marked.
 BLE packet → (1) Replay window → (2) Dedup (signedId mark) → (3) Sender blacklisted?
   → (4) Signature verify (150 checks/arrival link/10s, 500/10s global, announces included; over-budget content → held until the sender's next announce) → (5) Per-peer rate limit (30 verified/10s) + messageId mark
   → (6) Block check → (7) Keyword filter → (8) Channel membership → UI
-Relay: 300/min global
+Relay: once per packet, 300/min global + 60/min #긴급 reserve
 ```
 
 ### Outbound (send path)
@@ -331,27 +361,30 @@ CREATE TABLE joined_channels (
 ### Security
 | Issue | Component | Severity |
 |-------|-----------|----------|
-| Messages stored plaintext in SQLite | MessageDb | Medium |
-| Channel PBKDF2 salt is deterministic (SHA256 of public channelId) | EncryptionService | Medium |
-| Replay window (1000) is bitmap-less — replays within window accepted | NoiseTransportState | Medium |
-| Unicode fullwidth chars bypass keyword filter | KeywordFilter | Medium |
+| Peer ID is not derived from the signing key, so key pinning is first-come (fix needs a protocol change) | IdentityService | High |
+| Ed25519/X25519 seeds stored as hex in SharedPreferences (excluded from backup; no secure enclave) | IdentityService | Medium |
+| Channel PBKDF2 salt is deterministic (SHA256 of public channelId) — weak passwords can be brute-forced offline | EncryptionService | Medium |
+| Messages and reported content stored plaintext in SQLite | MessageDb, ReportService | Medium |
+| Unicode fullwidth chars bypass keyword filter | KeywordFilter | Low |
 
 ### Reliability
 | Issue | Component | Severity |
 |-------|-----------|----------|
-| Peripheral relay cannot exclude source peer (deviceId != peerId) | BlePeripheralService | Medium |
-| `decryptFromAnyChannel()` is O(channels) per message | EncryptionService | Medium |
-| Timestamp validation only on announce packets, not messages | BleMeshService | Medium |
-| `_peerHistory` in RateLimiter unbounded — memory exhaustion possible | RateLimiter | Medium |
-| GPS 5-second timeout too short for cold start | LocationService | Low |
+| v1.0.1 peers cannot reassemble fragments; DMs to a v1.0.1 peer on a 185-MTU link fail (handshake message 2 is 190 bytes) | Protocol | Medium |
+| ble_peripheral 2.4.0 on Android: notify may need a bonded central, advert may exceed 31 bytes, renames the system BT device (needs device check) | BlePeripheralService | Medium |
+| A peer whose only path is a flooded link loses heartbeats while the flood lasts | BleMeshService | Medium |
+| Ed25519 verification runs in pure Dart on the UI isolate | IdentityService | Low |
+| Scan stays at low-latency mode with zero peers (battery) | BleMeshService | Low |
+| No iOS state restoration; backgrounded iOS peers advertise without a name | BleMeshService | Low |
 
 ### UX
 | Issue | Component | Severity |
 |-------|-----------|----------|
 | No forward secrecy (transport keys don't rotate) | NoiseTransportState | Medium |
-| No per-channel message trimming (global 2000 cap) | MeshManager | Medium |
+| Android 8–11: permission screen does not explain the location permission BLE scanning needs | PermissionScreen | Medium |
+| Emergency chat overflows at 320×480 with 2× text | ChatScreen | Low |
+| Dynamic color on Android 12+ replaces the red brand scheme | Theme | Low |
 | No landscape layout handling | All screens | Low |
-| Peer list not sorted by signal strength | PeersScreen | Low |
 
 ### Previously Fixed
 | Fix | Details |
@@ -377,3 +410,13 @@ CREATE TABLE joined_channels (
 | JA signal strings (missing が) | All 5 signal strength labels corrected |
 | ZH block vocabulary (封锁→屏蔽) | 13 strings corrected to natural social-app term |
 | EN translation quality | Removed `(s)` anti-patterns, improved relay/onboarding copy |
+| Unsigned / unknown-key packets delivered unverified | Signature required; unknown-key packets held until announce |
+| Dedup poisoning by forged copies; bloom rebuild re-admitting seen ids | Two-id dedup (signedId / messageId), exact map |
+| Replay within Noise window accepted | Each nonce accepted once |
+| No timestamp check on messages | 1 h past / 10 min future window |
+| RateLimiter `_peerHistory` unbounded; wall-clock based | Idle histories evicted; monotonic clock; per-link verification budget |
+| GPS timeout blocking SOS | Never throws; recent last-known fix fallback |
+| Peripheral relay echo to arrival link (Central path) | Arrival link and origin link skipped |
+| Startup showed oldest 1,000 messages | Newest N loaded; schema v2 with timestamp index |
+| SOS toasts invisible (opacity 0) | Entry animation wired to build |
+| Oversized packets silently lost | Fragmentation; failures reported |
