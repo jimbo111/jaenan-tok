@@ -393,5 +393,10 @@
   "emergencyToolsTitle": "긴급 도구",
   "text119Action": "119에 문자 신고",
   "text119Description": "내 위치가 담긴 신고 문자를 문자 앱에서 엽니다. 주변에 재난톡 사용자가 없어도 되지만 이동통신 신호가 필요합니다.",
-  "text119Failed": "문자 앱을 열 수 없습니다. 119에 전화해 주세요."
+  "text119Failed": "문자 앱을 열 수 없습니다. 119에 전화해 주세요.",
+  "findMeAction": "구조 신호 켜기",
+  "findMeDescription": "큰 사이렌 소리와 화면 깜빡임으로 구조대에게 내 위치를 알립니다.",
+  "findMeActiveTitle": "구조 신호 작동 중",
+  "findMeVolumeHint": "사이렌은 기기 음량으로 재생됩니다. 음량 버튼으로 크게 올려 주세요.",
+  "findMeStop": "정지"
 }

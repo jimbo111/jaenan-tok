@@ -795,4 +795,19 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get text119Failed => '문자 앱을 열 수 없습니다. 119에 전화해 주세요.';
+
+  @override
+  String get findMeAction => '구조 신호 켜기';
+
+  @override
+  String get findMeDescription => '큰 사이렌 소리와 화면 깜빡임으로 구조대에게 내 위치를 알립니다.';
+
+  @override
+  String get findMeActiveTitle => '구조 신호 작동 중';
+
+  @override
+  String get findMeVolumeHint => '사이렌은 기기 음량으로 재생됩니다. 음량 버튼으로 크게 올려 주세요.';
+
+  @override
+  String get findMeStop => '정지';
 }

@@ -365,5 +365,10 @@
   "emergencyToolsTitle": "紧急工具",
   "text119Action": "发短信给119",
   "text119Description": "在短信应用中打开发给韩国119的求救短信，其中包含您的位置。附近没有用户也可使用，但需要手机信号。",
-  "text119Failed": "无法打开短信应用。请直接拨打119。"
+  "text119Failed": "无法打开短信应用。请直接拨打119。",
+  "findMeAction": "开启求救信号",
+  "findMeDescription": "通过响亮的警报声和屏幕闪烁，让救援人员找到您。",
+  "findMeActiveTitle": "求救信号已开启",
+  "findMeVolumeHint": "警报声按设备音量播放。请用音量键调大音量。",
+  "findMeStop": "停止"
 }

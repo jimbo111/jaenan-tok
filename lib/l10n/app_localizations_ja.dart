@@ -794,4 +794,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get text119Failed => 'メッセージアプリを開けませんでした。119番に電話してください。';
+
+  @override
+  String get findMeAction => '救助シグナルを開始';
+
+  @override
+  String get findMeDescription => '大きなサイレン音と画面の点滅で、救助者に居場所を知らせます。';
+
+  @override
+  String get findMeActiveTitle => '救助シグナル作動中';
+
+  @override
+  String get findMeVolumeHint => 'サイレンは端末の音量で再生されます。音量ボタンで大きくしてください。';
+
+  @override
+  String get findMeStop => '停止';
 }

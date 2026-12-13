@@ -365,5 +365,10 @@
   "emergencyToolsTitle": "緊急ツール",
   "text119Action": "119番にSMSで通報",
   "text119Description": "位置情報を含む韓国の119番への通報文をメッセージアプリで開きます。近くにユーザーがいなくても使えますが、携帯電話の電波が必要です。",
-  "text119Failed": "メッセージアプリを開けませんでした。119番に電話してください。"
+  "text119Failed": "メッセージアプリを開けませんでした。119番に電話してください。",
+  "findMeAction": "救助シグナルを開始",
+  "findMeDescription": "大きなサイレン音と画面の点滅で、救助者に居場所を知らせます。",
+  "findMeActiveTitle": "救助シグナル作動中",
+  "findMeVolumeHint": "サイレンは端末の音量で再生されます。音量ボタンで大きくしてください。",
+  "findMeStop": "停止"
 }

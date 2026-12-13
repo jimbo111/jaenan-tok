@@ -365,5 +365,10 @@
   "emergencyToolsTitle": "Emergency tools",
   "text119Action": "Text 119",
   "text119Description": "Opens your messaging app with a report to Korea's 119 that includes your location. Works without nearby users, but needs mobile signal.",
-  "text119Failed": "Couldn't open a messaging app. Call 119 instead."
+  "text119Failed": "Couldn't open a messaging app. Call 119 instead.",
+  "findMeAction": "Start find-me signal",
+  "findMeDescription": "Plays a loud siren and flashes the screen so rescuers can find you.",
+  "findMeActiveTitle": "Find-me signal is on",
+  "findMeVolumeHint": "The siren plays at your device volume. Turn it up with the volume buttons.",
+  "findMeStop": "Stop"
 }

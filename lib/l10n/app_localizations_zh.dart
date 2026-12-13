@@ -791,4 +791,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get text119Failed => '无法打开短信应用。请直接拨打119。';
+
+  @override
+  String get findMeAction => '开启求救信号';
+
+  @override
+  String get findMeDescription => '通过响亮的警报声和屏幕闪烁，让救援人员找到您。';
+
+  @override
+  String get findMeActiveTitle => '求救信号已开启';
+
+  @override
+  String get findMeVolumeHint => '警报声按设备音量播放。请用音量键调大音量。';
+
+  @override
+  String get findMeStop => '停止';
 }

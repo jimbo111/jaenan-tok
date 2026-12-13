@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/jaenan_bottom_sheet.dart';
 import 'emergency_sms.dart';
 import 'external_launcher.dart';
+import 'find_me_screen.dart';
 
 /// Shows the tools that work without any mesh peer.
 ///
@@ -129,6 +130,21 @@ class _EmergencyToolsSheetState extends State<EmergencyToolsSheet> {
               ),
             ),
           ),
+        ListTile(
+          leading: const Icon(
+            Icons.campaign_outlined,
+            color: JColors.emergency,
+          ),
+          title: Text(l.findMeAction, style: JTextStyle.bodyLargeSemibold),
+          subtitle: Text(l.findMeDescription),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            // Replace the sheet with the full-screen signal.
+            final navigator = Navigator.of(context);
+            navigator.pop();
+            navigator.push(FindMeScreen.route());
+          },
+        ),
       ],
     );
   }

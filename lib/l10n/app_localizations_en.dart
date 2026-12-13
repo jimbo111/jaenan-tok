@@ -816,4 +816,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get text119Failed =>
       'Couldn\'t open a messaging app. Call 119 instead.';
+
+  @override
+  String get findMeAction => 'Start find-me signal';
+
+  @override
+  String get findMeDescription =>
+      'Plays a loud siren and flashes the screen so rescuers can find you.';
+
+  @override
+  String get findMeActiveTitle => 'Find-me signal is on';
+
+  @override
+  String get findMeVolumeHint =>
+      'The siren plays at your device volume. Turn it up with the volume buttons.';
+
+  @override
+  String get findMeStop => 'Stop';
 }

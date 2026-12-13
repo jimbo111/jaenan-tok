@@ -1589,6 +1589,36 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'문자 앱을 열 수 없습니다. 119에 전화해 주세요.'**
   String get text119Failed;
+
+  /// No description provided for @findMeAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'구조 신호 켜기'**
+  String get findMeAction;
+
+  /// No description provided for @findMeDescription.
+  ///
+  /// In ko, this message translates to:
+  /// **'큰 사이렌 소리와 화면 깜빡임으로 구조대에게 내 위치를 알립니다.'**
+  String get findMeDescription;
+
+  /// No description provided for @findMeActiveTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'구조 신호 작동 중'**
+  String get findMeActiveTitle;
+
+  /// No description provided for @findMeVolumeHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'사이렌은 기기 음량으로 재생됩니다. 음량 버튼으로 크게 올려 주세요.'**
+  String get findMeVolumeHint;
+
+  /// No description provided for @findMeStop.
+  ///
+  /// In ko, this message translates to:
+  /// **'정지'**
+  String get findMeStop;
 }
 
 class _AppLocalizationsDelegate
