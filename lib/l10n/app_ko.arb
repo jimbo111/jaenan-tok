@@ -45,7 +45,8 @@
   "channelNameHint": "채널 이름 입력",
   "channelPasswordHint": "비밀번호 (선택)",
   "invalidChannelName": "사용할 수 없는 채널 이름입니다",
-  "channelProtectedNeedsPassword": "비밀번호로 보호된 채널입니다. 비밀번호를 입력해 참여해 주세요",
+  "channelProtectedWarning": "주변의 누군가가 이 채널을 비밀번호 보호 채널로 알렸습니다. 비밀번호 없이 참여하면 메시지가 암호화되지 않습니다. 비밀번호를 입력하거나 그대로 참여하세요.",
+  "joinAnyway": "그대로 참여",
   "channelJoinFailed": "채널에 참여하지 못했습니다. 다시 시도해 주세요",
 
   "sosDrawerTitle": "SOS 구조 요청",

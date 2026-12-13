@@ -113,7 +113,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get invalidChannelName => '无效的频道名称';
 
   @override
-  String get channelProtectedNeedsPassword => '该频道受密码保护，请输入密码后加入';
+  String get channelProtectedWarning =>
+      '附近有人将此频道标记为受密码保护。不输入密码加入时，您的消息不会被加密。请输入密码，或直接加入。';
+
+  @override
+  String get joinAnyway => '仍然加入';
 
   @override
   String get channelJoinFailed => '无法加入频道，请重试';

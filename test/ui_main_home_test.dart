@@ -46,17 +46,9 @@ class _FakeMeshManager implements MeshManager {
   @override
   Map<String, bool> get discoveredChannels => Map.unmodifiable(discovered);
 
-  /// Channels the manager already knows to be protected: joining them
-  /// without a password is refused, as in the real manager.
-  final knownProtected = <String>{};
-
   @override
   Future<bool> joinChannel(String channelId, {String? password}) {
     joins.add((channelId: channelId, password: password));
-    final id = channelId.startsWith('#') ? channelId : '#$channelId';
-    if (password == null && knownProtected.contains(id)) {
-      return Future.value(false);
-    }
     return pendingJoin?.future ?? Future.value(true);
   }
 
@@ -145,9 +137,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('create channel: protected channel without a password shows '
-      'an inline error and stays open', (tester) async {
-    final manager = _FakeMeshManager()..knownProtected.add('#vault');
+  const warning = 'Someone nearby announced this channel as '
+      'password-protected. Joining without a password means your messages '
+      'are not encrypted. Enter the password, or join anyway.';
+
+  testWidgets('create channel: a name announced as protected asks before '
+      'joining without a password', (tester) async {
+    final manager = _FakeMeshManager()..discovered['#vault'] = true;
     await _pumpHome(tester, manager);
 
     await tester.tap(find.byIcon(Icons.add));
@@ -157,21 +153,43 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create'));
     await _settle(tester);
 
-    expect(find.byType(AlertDialog), findsOneWidget);
-    expect(
-      find.text(
-          'This channel is password-protected. Enter its password to join.'),
-      findsOneWidget,
-    );
+    // Nothing joined yet: the user has to choose.
+    expect(manager.joins, isEmpty);
+    expect(find.text(warning), findsOneWidget);
 
-    // Supplying the password in the same dialog joins and closes it.
-    await tester.enterText(find.byType(TextField).last, 'pw');
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+    await tester.tap(find.widgetWithText(TextButton, 'Join anyway'));
     await _settle(tester);
 
-    expect(manager.joins.last, (channelId: 'vault', password: 'pw'));
+    expect(manager.joins, [(channelId: 'vault', password: null)]);
     expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('discovered protected channel: can be joined without a password '
+      'after the warning', (tester) async {
+    final manager = _FakeMeshManager()..discovered['#vault'] = true;
+    await _pumpHome(tester, manager);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+    await _settle(tester);
+    expect(find.text(warning), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Join anyway'));
+    await _settle(tester);
+
+    expect(manager.joins, [(channelId: '#vault', password: null)]);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('discovered protected channel: cancel joins nothing',
+      (tester) async {
+    final manager = _FakeMeshManager()..discovered['#vault'] = true;
+    await _pumpHome(tester, manager);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await _settle(tester);
+
+    expect(manager.joins, isEmpty);
   });
 
   testWidgets('discovered channel: join ignores taps while joining',

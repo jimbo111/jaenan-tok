@@ -65,11 +65,14 @@ void main() {
   });
 
   group('joinChannel', () {
-    test('refuses a discovered protected channel without a password', () async {
+    test('the protected flag from peers is advisory: a password-less join '
+        'still works', () async {
+      // Anyone can announce any channel as protected, so the flag must not
+      // be able to lock people out of an open channel.
       manager.onChannelAnnounced(_announce('#locked', isProtected: true));
-      expect(await manager.joinChannel('#locked'), isFalse);
-      expect(manager.joinedChannels.contains('#locked'), isFalse);
-      expect(manager.discoveredChannels['#locked'], isTrue);
+      expect(await manager.joinChannel('#locked'), isTrue);
+      expect(manager.joinedChannels.contains('#locked'), isTrue);
+      expect(manager.discoveredChannels.containsKey('#locked'), isFalse);
     });
   });
 

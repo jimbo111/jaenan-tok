@@ -44,7 +44,8 @@
   "channelNameHint": "Enter channel name",
   "channelPasswordHint": "Password (optional)",
   "invalidChannelName": "Invalid channel name",
-  "channelProtectedNeedsPassword": "This channel is password-protected. Enter its password to join.",
+  "channelProtectedWarning": "Someone nearby announced this channel as password-protected. Joining without a password means your messages are not encrypted. Enter the password, or join anyway.",
+  "joinAnyway": "Join anyway",
   "channelJoinFailed": "Could not join the channel — please try again",
 
   "sosDrawerTitle": "SOS Rescue Request",

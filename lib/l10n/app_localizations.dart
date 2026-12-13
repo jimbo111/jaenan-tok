@@ -306,11 +306,17 @@ abstract class AppLocalizations {
   /// **'사용할 수 없는 채널 이름입니다'**
   String get invalidChannelName;
 
-  /// No description provided for @channelProtectedNeedsPassword.
+  /// No description provided for @channelProtectedWarning.
   ///
   /// In ko, this message translates to:
-  /// **'비밀번호로 보호된 채널입니다. 비밀번호를 입력해 참여해 주세요'**
-  String get channelProtectedNeedsPassword;
+  /// **'주변의 누군가가 이 채널을 비밀번호 보호 채널로 알렸습니다. 비밀번호 없이 참여하면 메시지가 암호화되지 않습니다. 비밀번호를 입력하거나 그대로 참여하세요.'**
+  String get channelProtectedWarning;
+
+  /// No description provided for @joinAnyway.
+  ///
+  /// In ko, this message translates to:
+  /// **'그대로 참여'**
+  String get joinAnyway;
 
   /// No description provided for @channelJoinFailed.
   ///

@@ -113,8 +113,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get invalidChannelName => '使用できないチャンネル名です';
 
   @override
-  String get channelProtectedNeedsPassword =>
-      'このチャンネルはパスワードで保護されています。パスワードを入力して参加してください';
+  String get channelProtectedWarning =>
+      '近くの誰かがこのチャンネルをパスワード保護付きとして通知しました。パスワードなしで参加すると、メッセージは暗号化されません。パスワードを入力するか、そのまま参加してください。';
+
+  @override
+  String get joinAnyway => 'そのまま参加';
 
   @override
   String get channelJoinFailed => 'チャンネルに参加できませんでした。もう一度お試しください';

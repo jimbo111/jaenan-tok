@@ -113,8 +113,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get invalidChannelName => 'Invalid channel name';
 
   @override
-  String get channelProtectedNeedsPassword =>
-      'This channel is password-protected. Enter its password to join.';
+  String get channelProtectedWarning =>
+      'Someone nearby announced this channel as password-protected. Joining without a password means your messages are not encrypted. Enter the password, or join anyway.';
+
+  @override
+  String get joinAnyway => 'Join anyway';
 
   @override
   String get channelJoinFailed =>

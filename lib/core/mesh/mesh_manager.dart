@@ -305,24 +305,20 @@ class MeshManager implements BleMeshDelegate {
     final normalizedId =
         channelId.startsWith('#') ? channelId : '#$channelId';
 
-    // Without a key every send falls back to plaintext, so never join a
-    // channel known to be protected unless a password is supplied.
-    final knownProtected = _discoveredChannels[normalizedId] == true ||
-        _protectedChannels.contains(normalizedId);
-    if (password == null && knownProtected) return false;
-
+    // A channel that peers announce as protected can still be joined
+    // without a password. The flag comes from unauthenticated announces, so
+    // treating it as a rule would let anyone lock an open channel just by
+    // announcing it. The UI warns before such a join instead.
     if (password != null) {
       final ok = await _encryption.deriveChannelKey(password, normalizedId);
       if (!ok) return false;
     }
 
-    // With a key our messages are encrypted, so the channel is protected.
-    final isProtected = password != null;
-    if (isProtected) {
-      _protectedChannels.add(normalizedId);
-    } else {
-      _protectedChannels.remove(normalizedId);
-    }
+    // Protected means we hold a key and our messages are encrypted. A
+    // password-less join of a channel we already hold the key for keeps it.
+    final isProtected =
+        password != null || _protectedChannels.contains(normalizedId);
+    if (isProtected) _protectedChannels.add(normalizedId);
     _joinedChannels.add(normalizedId);
     _lockedChannels.remove(normalizedId);
     _discoveredChannels.remove(normalizedId);

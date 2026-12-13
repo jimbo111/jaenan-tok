@@ -9,6 +9,7 @@ import '../core/safety/dm_consent_service.dart';
 import '../providers/mesh_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ble_status_indicator.dart';
+import '../widgets/channel_password_dialog.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/jaenan_action_tray.dart';
 import '../widgets/jaenan_alert_drawer.dart';
@@ -538,7 +539,7 @@ class _CreateChannelDialog extends ConsumerStatefulWidget {
 }
 
 /// Why the create dialog could not join, shown under the matching field.
-enum _CreateChannelError { invalidName, needsPassword, joinFailed }
+enum _CreateChannelError { invalidName, joinFailed }
 
 class _CreateChannelDialogState extends ConsumerState<_CreateChannelDialog> {
   final _nameController = TextEditingController();
@@ -567,7 +568,20 @@ class _CreateChannelDialogState extends ConsumerState<_CreateChannelDialog> {
       return;
     }
     final typed = _passwordController.text;
-    final password = typed.isNotEmpty ? typed : null;
+    var password = typed.isNotEmpty ? typed : null;
+
+    // Peers announce this name as password-protected. That is only a hint
+    // (anyone can announce it), so joining without a password is allowed,
+    // but not without telling the user that the messages go out unencrypted.
+    final manager = ref.read(meshManagerProvider);
+    if (password == null && manager.discoveredChannels['#$name'] == true) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (_) => const ChannelPasswordDialog(announcedProtected: true),
+      );
+      if (choice == null || !mounted) return;
+      if (choice.isNotEmpty) password = choice;
+    }
 
     setState(() {
       _joining = true;
@@ -575,9 +589,7 @@ class _CreateChannelDialogState extends ConsumerState<_CreateChannelDialog> {
     });
     var joined = false;
     try {
-      joined = await ref
-          .read(meshManagerProvider)
-          .joinChannel(name, password: password);
+      joined = await manager.joinChannel(name, password: password);
     } catch (_) {
       joined = false;
     }
@@ -586,14 +598,9 @@ class _CreateChannelDialogState extends ConsumerState<_CreateChannelDialog> {
       Navigator.pop(context);
       return;
     }
-    // joinChannel refuses a channel known to be protected when no password
-    // is given (joining keyless would send plaintext). With a password, a
-    // refusal means the key could not be derived.
     setState(() {
       _joining = false;
-      _error = password == null
-          ? _CreateChannelError.needsPassword
-          : _CreateChannelError.joinFailed;
+      _error = _CreateChannelError.joinFailed;
     });
   }
 
@@ -633,12 +640,9 @@ class _CreateChannelDialogState extends ConsumerState<_CreateChannelDialog> {
               hintText: l.channelPasswordHint,
               prefixIcon: const Icon(Icons.lock_outline),
               errorMaxLines: 3,
-              errorText: switch (_error) {
-                _CreateChannelError.needsPassword =>
-                  l.channelProtectedNeedsPassword,
-                _CreateChannelError.joinFailed => l.channelJoinFailed,
-                _ => null,
-              },
+              errorText: _error == _CreateChannelError.joinFailed
+                  ? l.channelJoinFailed
+                  : null,
             ),
             obscureText: true,
             onChanged: (_) => _clearError(),
@@ -659,64 +663,6 @@ class _CreateChannelDialogState extends ConsumerState<_CreateChannelDialog> {
             onPressed:
                 _joining || value.text.trim().isEmpty ? null : _submit,
             child: Text(l.create),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 비밀번호 입력 다이얼로그 — pops the entered password or null on cancel.
-///
-/// Owns its controller: disposing it right after `showDialog` returns hit
-/// the TextField while the dialog was still animating out.
-class _ChannelPasswordDialog extends StatefulWidget {
-  const _ChannelPasswordDialog();
-
-  @override
-  State<_ChannelPasswordDialog> createState() => _ChannelPasswordDialogState();
-}
-
-class _ChannelPasswordDialogState extends State<_ChannelPasswordDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    if (_controller.text.isEmpty) return;
-    Navigator.pop(context, _controller.text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    return AlertDialog(
-      title: Text(l.channelPasswordTitle),
-      content: TextField(
-        controller: _controller,
-        obscureText: true,
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(
-          hintText: l.enterPasswordHint,
-          prefixIcon: const Icon(Icons.lock_outline),
-        ),
-        onSubmitted: (_) => _submit(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.cancel),
-        ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _controller,
-          builder: (context, value, _) => FilledButton(
-            onPressed: value.text.isEmpty ? null : _submit,
-            child: Text(l.join),
           ),
         ),
       ],
@@ -746,11 +692,14 @@ class _JoinChannelButtonState extends ConsumerState<_JoinChannelButton> {
     if (_joining) return;
     String? password;
     if (widget.isProtected) {
-      password = await showDialog<String>(
+      // Announced as protected: ask for the password, or let the user join
+      // without one after the warning (empty result).
+      final choice = await showDialog<String>(
         context: context,
-        builder: (_) => const _ChannelPasswordDialog(),
+        builder: (_) => const ChannelPasswordDialog(announcedProtected: true),
       );
-      if (password == null || password.isEmpty || !mounted) return;
+      if (choice == null || !mounted) return;
+      if (choice.isNotEmpty) password = choice;
     }
     // Key derivation for a protected channel takes a moment; without the
     // guard a second tap starts a second join.
