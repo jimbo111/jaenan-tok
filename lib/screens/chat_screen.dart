@@ -31,13 +31,10 @@ class ChatScreen extends ConsumerStatefulWidget {
       settings: RouteSettings(name: routeName(channelId)),
       pageBuilder: (_, _, _) => ChatScreen(channelId: channelId),
       transitionsBuilder: (_, animation, _, child) => SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 0.15),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        )),
+        position: Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero)
+            .animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+            ),
         child: FadeTransition(opacity: animation, child: child),
       ),
       transitionDuration: JDuration.normal,
@@ -83,8 +80,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       channelMessagesProvider(widget.channelId),
       (previous, next) {
         if (next.isEmpty) return;
-        final previousLastId =
-            (previous == null || previous.isEmpty) ? null : previous.last.id;
+        final previousLastId = (previous == null || previous.isEmpty)
+            ? null
+            : previous.last.id;
         if (next.last.id == previousLastId) return;
         // My own sends already scroll to the bottom in _send.
         if (next.last.senderId == ref.read(myPeerIdProvider)) return;
@@ -152,9 +150,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final peerCount = peersAsync.valueOrNull?.length ?? 0;
     final showProtectedHint =
         ref.watch(protectedHintProvider).contains(widget.channelId) &&
-            !ref
-                .watch(dismissedProtectedHintsProvider)
-                .contains(widget.channelId);
+        !ref.watch(dismissedProtectedHintsProvider).contains(widget.channelId);
 
     final isEmergencyChannel = widget.channelId == '#긴급';
     final isDm = widget.channelId.startsWith('@');
@@ -185,11 +181,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor:
-            isEmergencyChannel ? JColors.emergencyDark : null,
+        backgroundColor: isEmergencyChannel ? JColors.emergencyDark : null,
         // Fixed white: the bar is a fixed red in both themes, and
-        // onPrimary is dark in dark mode.
+        // onPrimary is dark in dark mode. The theme's titleTextStyle sets
+        // its own color, which foregroundColor does not override.
         foregroundColor: isEmergencyChannel ? Colors.white : null,
+        titleTextStyle: isEmergencyChannel
+            ? JTextStyle.titleMedium.copyWith(color: Colors.white)
+            : null,
         title: Text(displayName, style: JTextStyle.titleMedium),
         actions: [
           if (isEmergencyChannel)
@@ -209,12 +208,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(
-                  horizontal: JSpacing.md, vertical: JSpacing.sm),
+                horizontal: JSpacing.md,
+                vertical: JSpacing.sm,
+              ),
               color: JColors.emergencyLight,
               child: Row(
                 children: [
-                  const Icon(Icons.emergency,
-                      size: 18, color: JColors.emergency),
+                  const Icon(
+                    Icons.emergency,
+                    size: 18,
+                    color: JColors.emergency,
+                  ),
                   const SizedBox(width: JSpacing.sm),
                   Expanded(
                     child: Text(
@@ -279,8 +283,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             .update(
                               (dismissed) => {...dismissed, widget.channelId},
                             ),
-                        tooltip: MaterialLocalizations.of(context)
-                            .closeButtonTooltip,
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).closeButtonTooltip,
                         icon: const Icon(Icons.close, size: JIconSize.md),
                         color: theme.colorScheme.onSecondaryContainer,
                       ),
@@ -300,12 +305,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ),
               decoration: BoxDecoration(
                 border: Border(
-                  left: BorderSide(
-                    color: theme.colorScheme.primary,
-                    width: 3,
-                  ),
+                  left: BorderSide(color: theme.colorScheme.primary, width: 3),
                 ),
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
+                color: theme.colorScheme.primaryContainer.withValues(
+                  alpha: 0.3,
+                ),
               ),
               child: Row(
                 children: [
@@ -319,7 +323,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     child: Text(
                       l.soloModeBanner,
                       style: JTextStyle.caption.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.65,
+                        ),
                       ),
                     ),
                   ),
@@ -336,34 +342,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(JSpacing.lg),
                           child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.forum_outlined,
-                              size: JSpacing.massive,
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.25),
-                            ),
-                            const SizedBox(height: JSpacing.lg),
-                            Text(
-                              l.emptyMessagesTitle,
-                              textAlign: TextAlign.center,
-                              style: JTextStyle.titleMedium.copyWith(
-                                color: theme.colorScheme.onSurface
-                                    .withValues(alpha: 0.6),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.forum_outlined,
+                                size: JSpacing.massive,
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.25,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: JSpacing.sm),
-                            Text(
-                              l.emptyMessagesSubtitle,
-                              textAlign: TextAlign.center,
-                              style: JTextStyle.bodySmall.copyWith(
-                                color: theme.colorScheme.onSurface
-                                    .withValues(alpha: 0.55),
+                              const SizedBox(height: JSpacing.lg),
+                              Text(
+                                l.emptyMessagesTitle,
+                                textAlign: TextAlign.center,
+                                style: JTextStyle.titleMedium.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.6,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                              const SizedBox(height: JSpacing.sm),
+                              Text(
+                                l.emptyMessagesSubtitle,
+                                textAlign: TextAlign.center,
+                                style: JTextStyle.bodySmall.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.55,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       )
                     // Reversed so the chat opens on the newest message and
@@ -373,102 +382,134 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     : Align(
                         alignment: Alignment.topCenter,
                         child: ListView.builder(
-                        controller: _scrollController,
-                        reverse: true,
-                        shrinkWrap: true,
-                        padding:
-                            const EdgeInsets.symmetric(vertical: JSpacing.sm),
-                        itemCount: messages.length,
-                        itemBuilder: (context, reversedIndex) {
-                          final index = messages.length - 1 - reversedIndex;
-                          final message = messages[index];
+                          controller: _scrollController,
+                          reverse: true,
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: JSpacing.sm,
+                          ),
+                          itemCount: messages.length,
+                          itemBuilder: (context, reversedIndex) {
+                            final index = messages.length - 1 - reversedIndex;
+                            final message = messages[index];
 
-                          // 날짜 구분선 (오늘/어제/날짜)
-                          Widget? dateSeparator;
-                          if (index == 0 ||
-                              !_isSameDay(message.timestamp,
-                                  messages[index - 1].timestamp)) {
-                            dateSeparator = _DateSeparator(
-                                date: message.timestamp);
-                          }
+                            // 날짜 구분선 (오늘/어제/날짜)
+                            Widget? dateSeparator;
+                            if (index == 0 ||
+                                !_isSameDay(
+                                  message.timestamp,
+                                  messages[index - 1].timestamp,
+                                )) {
+                              dateSeparator = _DateSeparator(
+                                date: message.timestamp,
+                              );
+                            }
 
-                          // 발신자 그룹화: 같은 발신자가 2분 이내에 연속 메시지를 보낸 경우
-                          // 첫 번째 이후 메시지는 아바타·이름을 숨깁니다.
-                          // 시스템 메시지는 그룹화에서 제외합니다.
-                          final bool showSender;
-                          if (message.messageType == ContentType.system || index == 0) {
-                            showSender = true;
-                          } else {
-                            final prev = messages[index - 1];
-                            final sameDay = _isSameDay(
-                                message.timestamp, prev.timestamp);
-                            final withinWindow = sameDay &&
-                                message.timestamp
-                                        .difference(prev.timestamp)
-                                        .inMinutes
-                                        .abs() <
-                                    2;
-                            showSender = !withinWindow ||
-                                prev.senderId != message.senderId ||
-                                prev.messageType == ContentType.system;
-                          }
+                            // 발신자 그룹화: 같은 발신자가 2분 이내에 연속 메시지를 보낸 경우
+                            // 첫 번째 이후 메시지는 아바타·이름을 숨깁니다.
+                            // 시스템 메시지는 그룹화에서 제외합니다.
+                            final bool showSender;
+                            if (message.messageType == ContentType.system ||
+                                index == 0) {
+                              showSender = true;
+                            } else {
+                              final prev = messages[index - 1];
+                              final sameDay = _isSameDay(
+                                message.timestamp,
+                                prev.timestamp,
+                              );
+                              final withinWindow =
+                                  sameDay &&
+                                  message.timestamp
+                                          .difference(prev.timestamp)
+                                          .inMinutes
+                                          .abs() <
+                                      2;
+                              showSender =
+                                  !withinWindow ||
+                                  prev.senderId != message.senderId ||
+                                  prev.messageType == ContentType.system;
+                            }
 
-                          return Column(
-                            key: ValueKey(message.id),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ?dateSeparator,
-                              MessageBubble(
-                                message: message,
-                                isMe: message.senderId == myPeerId,
-                                showSender: showSender,
-                                onReport: (msg) async {
-                                  final reported = await ReportDialog.show(context, msg);
-                                  if (reported == true && context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(AppLocalizations.of(context)!.reportSubmitted)),
+                            return Column(
+                              key: ValueKey(message.id),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ?dateSeparator,
+                                MessageBubble(
+                                  message: message,
+                                  isMe: message.senderId == myPeerId,
+                                  showSender: showSender,
+                                  onReport: (msg) async {
+                                    final reported = await ReportDialog.show(
+                                      context,
+                                      msg,
                                     );
-                                  }
-                                },
-                                onBlock: (msg) async {
-                                  final bl = AppLocalizations.of(context)!;
-                                  final confirm = await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: Text(bl.blockUserTitle),
-                                      content: Text(bl.blockUserContent(msg.senderNickname)),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, false),
-                                          child: Text(bl.cancel),
+                                    if (reported == true && context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            AppLocalizations.of(
+                                              context,
+                                            )!.reportSubmitted,
+                                          ),
                                         ),
-                                        FilledButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, true),
-                                          child: Text(bl.block),
+                                      );
+                                    }
+                                  },
+                                  onBlock: (msg) async {
+                                    final bl = AppLocalizations.of(context)!;
+                                    final confirm = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: Text(bl.blockUserTitle),
+                                        content: Text(
+                                          bl.blockUserContent(
+                                            msg.senderNickname,
+                                          ),
                                         ),
-                                      ],
-                                    ),
-                                  );
-                                  if (confirm == true && context.mounted) {
-                                    final nickname = msg.senderNickname;
-                                    await BlockService.instance.blockPeer(
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, false),
+                                            child: Text(bl.cancel),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, true),
+                                            child: Text(bl.block),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (confirm == true && context.mounted) {
+                                      final nickname = msg.senderNickname;
+                                      await BlockService.instance.blockPeer(
                                         msg.senderId,
-                                        nickname: msg.senderNickname);
-                                    if (!context.mounted) return;
-                                    ref.invalidate(blockedPeersProvider);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                          content: Text(AppLocalizations.of(context)!.blockedToast(nickname))),
-                                    );
-                                  }
-                                },
-                              ),
-                            ],
-                          );
-                        },
-                      ),
+                                        nickname: msg.senderNickname,
+                                      );
+                                      if (!context.mounted) return;
+                                      ref.invalidate(blockedPeersProvider);
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            AppLocalizations.of(
+                                              context,
+                                            )!.blockedToast(nickname),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                              ],
+                            );
+                          },
+                        ),
                       ),
 
                 // 새 메시지 점프 버튼
@@ -481,47 +522,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       child: Semantics(
                         button: true,
                         child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _scrollToBottom,
-                        child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Center(
-                        widthFactor: 1,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: JSpacing.lg, vertical: JSpacing.sm),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary,
-                            borderRadius: BorderRadius.circular(JRadius.pill),
-                            boxShadow: [
-                              BoxShadow(
-                                color: theme.colorScheme.shadow.withValues(alpha: JOpacity.faint),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                l.newMessageLabel,
-                                style: JTextStyle.bodySmallSemibold.copyWith(
-                                  color: theme.colorScheme.onPrimary,
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _scrollToBottom,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Center(
+                              widthFactor: 1,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: JSpacing.lg,
+                                  vertical: JSpacing.sm,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary,
+                                  borderRadius: BorderRadius.circular(
+                                    JRadius.pill,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: theme.colorScheme.shadow
+                                          .withValues(alpha: JOpacity.faint),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      l.newMessageLabel,
+                                      style: JTextStyle.bodySmallSemibold
+                                          .copyWith(
+                                            color: theme.colorScheme.onPrimary,
+                                          ),
+                                    ),
+                                    const SizedBox(width: JSpacing.xs),
+                                    Icon(
+                                      Icons.keyboard_arrow_down,
+                                      color: theme.colorScheme.onPrimary,
+                                      size: 18,
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(width: JSpacing.xs),
-                              Icon(
-                                Icons.keyboard_arrow_down,
-                                color: theme.colorScheme.onPrimary,
-                                size: 18,
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                        ),
-                        ),
-                      ),
                       ),
                     ),
                   ),
@@ -547,12 +594,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // The labels already start with a pictograph (it is part of the sent
     // text and of SOS detection), so the chips carry no separate icon.
     final quickMessages = [
-      (label: l.quickMsgHelp,     isCritical: true),
-      (label: l.quickMsgInjured,  isCritical: true),
-      (label: l.quickMsgTrapped,  isCritical: true),
-      (label: l.quickMsgMedical,  isCritical: true),
+      (label: l.quickMsgHelp, isCritical: true),
+      (label: l.quickMsgInjured, isCritical: true),
+      (label: l.quickMsgTrapped, isCritical: true),
+      (label: l.quickMsgMedical, isCritical: true),
       (label: l.quickMsgLocation, isCritical: true),
-      (label: l.quickMsgSafe,     isCritical: false),
+      (label: l.quickMsgSafe, isCritical: false),
     ];
 
     return Container(
@@ -579,45 +626,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ).createShader(bounds),
         blendMode: BlendMode.dstIn,
         child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: quickMessages.map((msg) {
-            final chipColor =
-                msg.isCritical ? JColors.emergency : JColors.connected;
-            return Padding(
-              padding: const EdgeInsets.only(right: JSpacing.sm),
-              child: ActionChip(
-                // padded ensures a 48px tap target regardless of label size
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-                label: Text(
-                  msg.label,
-                  style: JTextStyle.bodyMediumSemibold.copyWith(
-                    color: chipColor,
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: quickMessages.map((msg) {
+              final chipColor = msg.isCritical
+                  ? JColors.emergency
+                  : JColors.connected;
+              return Padding(
+                padding: const EdgeInsets.only(right: JSpacing.sm),
+                child: ActionChip(
+                  // padded ensures a 48px tap target regardless of label size
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  label: Text(
+                    msg.label,
+                    style: JTextStyle.bodyMediumSemibold.copyWith(
+                      color: chipColor,
+                    ),
                   ),
+                  backgroundColor: chipColor.withValues(alpha: 0.08),
+                  side: BorderSide(color: chipColor.withValues(alpha: 0.35)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(JRadius.pill),
+                  ),
+                  onPressed: () async {
+                    // A double tap under stress must not send the same
+                    // message twice.
+                    if (_quickSending) return;
+                    _quickSending = true;
+                    HapticFeedback.mediumImpact();
+                    try {
+                      await _send(msg.label);
+                    } finally {
+                      _quickSending = false;
+                    }
+                  },
                 ),
-                backgroundColor: chipColor.withValues(alpha: 0.08),
-                side: BorderSide(color: chipColor.withValues(alpha: 0.35)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(JRadius.pill),
-                ),
-                onPressed: () async {
-                  // A double tap under stress must not send the same
-                  // message twice.
-                  if (_quickSending) return;
-                  _quickSending = true;
-                  HapticFeedback.mediumImpact();
-                  try {
-                    await _send(msg.label);
-                  } finally {
-                    _quickSending = false;
-                  }
-                },
-              ),
-            );
-          }).toList(),
+              );
+            }).toList(),
+          ),
         ),
       ),
-        ),
     );
   }
 
@@ -632,8 +680,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final bottomPad = mq.viewInsets.bottom > 0
         ? JSpacing.sm
         : mq.viewPadding.bottom > 0
-            ? mq.viewPadding.bottom
-            : JSpacing.sm;
+        ? mq.viewPadding.bottom
+        : JSpacing.sm;
 
     return Container(
       padding: EdgeInsets.only(
@@ -645,9 +693,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,
         border: Border(
-          top: BorderSide(
-            color: theme.dividerColor.withValues(alpha: 0.3),
-          ),
+          top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.3)),
         ),
       ),
       child: Row(
@@ -679,11 +725,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       maxLines: 5,
                       minLines: 1,
                       decoration: InputDecoration(
-                        hintText: AppLocalizations.of(context)!.messageInputHint,
+                        hintText: AppLocalizations.of(
+                          context,
+                        )!.messageInputHint,
                         counterText: '',
                         hintStyle: TextStyle(
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.55),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.55,
+                          ),
                         ),
                       ),
                       onSubmitted: (_) => _sendMessage(),
@@ -691,14 +740,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     if (showCounter)
                       Padding(
                         padding: const EdgeInsets.only(
-                            right: JSpacing.md, top: 2),
+                          right: JSpacing.md,
+                          top: 2,
+                        ),
                         child: Text(
                           '$remaining',
                           style: JTextStyle.micro.copyWith(
                             color: remaining <= 10
                                 ? JColors.emergency
-                                : theme.colorScheme.onSurface
-                                    .withValues(alpha: 0.55),
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.55,
+                                  ),
                           ),
                         ),
                       ),
@@ -823,14 +875,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _shareLocation() async {
     setState(() => _locationSharing = true);
     try {
-      final position =
-          await LocationService.instance.getCurrentPosition();
+      final position = await LocationService.instance.getCurrentPosition();
 
       if (!mounted) return;
 
       if (position == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.locationUnavailable)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.locationUnavailable),
+          ),
         );
         return;
       }
@@ -867,10 +920,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 // ---------------------------------------------------------------------------
 
 class _LocationShareButton extends StatelessWidget {
-  const _LocationShareButton({
-    required this.isLoading,
-    required this.onTap,
-  });
+  const _LocationShareButton({required this.isLoading, required this.onTap});
 
   final bool isLoading;
   final VoidCallback? onTap;
@@ -891,29 +941,29 @@ class _LocationShareButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(JRadius.pill),
           child: Padding(
             padding: const EdgeInsets.all(JSpacing.md),
-          child: AnimatedSwitcher(
-            duration: JDuration.fast,
-            child: isLoading
-                ? SizedBox(
-                    key: const ValueKey('loading'),
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: color,
+            child: AnimatedSwitcher(
+              duration: JDuration.fast,
+              child: isLoading
+                  ? SizedBox(
+                      key: const ValueKey('loading'),
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: color,
+                      ),
+                    )
+                  : Icon(
+                      key: const ValueKey('icon'),
+                      Icons.location_on,
+                      size: 22,
+                      color: onTap != null
+                          ? color
+                          : color.withValues(alpha: 0.4),
                     ),
-                  )
-                : Icon(
-                    key: const ValueKey('icon'),
-                    Icons.location_on,
-                    size: 22,
-                    color: onTap != null
-                        ? color
-                        : color.withValues(alpha: 0.4),
-                  ),
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -940,8 +990,8 @@ class _DateSeparator extends StatelessWidget {
     final label = diff == 0
         ? l.dateSeparatorToday
         : diff == 1
-            ? l.dateSeparatorYesterday
-            : l.dateSeparatorMonthDay(date.month, date.day);
+        ? l.dateSeparatorYesterday
+        : l.dateSeparatorMonthDay(date.month, date.day);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: JSpacing.md),
