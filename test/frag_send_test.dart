@@ -133,6 +133,27 @@ void main() {
     expect(frames, isEmpty);
   });
 
+  test('fragments leave at least 30 ms apart', () async {
+    expect(BleMeshService.fragmentGap, const Duration(milliseconds: 30));
+    final clock = Stopwatch()..start();
+    final sentAt = <int>[];
+    service.debugSendSink = (frame) {
+      // The whole packet is offered first; this link is too small for it.
+      if (frame.length > MeshConstants.defaultMtu) return false;
+      sentAt.add(clock.elapsedMilliseconds);
+      return true;
+    };
+
+    expect(await service.sendMessage('d' * 400, channelId: 'lobby'), isTrue);
+
+    expect(sentAt.length, greaterThan(4));
+    for (var i = 1; i < sentAt.length; i++) {
+      // 1 ms of slack for the truncation of both readings.
+      expect(sentAt[i] - sentAt[i - 1], greaterThanOrEqualTo(29),
+          reason: 'fragment $i');
+    }
+  });
+
   test('fragment writes are acknowledged with a 3 s timeout; other writes '
       'are unchanged', () {
     expect(BleMeshService.writeMode(acknowledged: true, canAcknowledge: true),

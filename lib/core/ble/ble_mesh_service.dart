@@ -1377,7 +1377,8 @@ class BleMeshService {
   /// Fragments go out one at a time and each is awaited on all links before
   /// the next, so a long message never has more than one write per link in
   /// flight. A Central link that fails a fragment is left out for the rest
-  /// of the set instead of waiting on its timeout again.
+  /// of the set instead of waiting on its timeout again. Consecutive
+  /// fragments are also kept [fragmentGap] apart.
   Future<bool> _sendFragments(MeshPacket signed, Uint8List data) async {
     final pieces = Fragmentation.split(data,
         senderId: signed.senderId, timestamp: signed.timestamp);
@@ -1393,6 +1394,7 @@ class BleMeshService {
 
     final failedLinks = <String>{};
     for (final frame in frames) {
+      if (!identical(frame, frames.first)) await Future.delayed(fragmentGap);
       if (session != _session) return false; // stopped meanwhile
       var accepted = debugSendSink?.call(frame) ?? false;
       final links = _deviceCharacteristics.entries
@@ -1417,6 +1419,19 @@ class BleMeshService {
     }
     return true;
   }
+
+  /// Pause between two fragments of one set at the origin.
+  ///
+  /// A v1.0.1 node relays over its Peripheral role with notifications that
+  /// are not queued: on Android the plugin stores the value on the
+  /// characteristic and posts the notification, so two relayed
+  /// back to back can both go out carrying the second value. One fragment
+  /// is then lost and the set never completes behind that node. A relay
+  /// forwards at the pace it receives, so spacing the fragments here spaces
+  /// them on every hop. 30 ms is a few connection intervals; a full
+  /// 24-fragment message takes about 0.7 s longer.
+  @visibleForTesting
+  static const Duration fragmentGap = Duration(milliseconds: 30);
 
   /// How a write is issued. [acknowledged] asks for a write with response
   /// where the peer's characteristic offers it ([canAcknowledge]; every
