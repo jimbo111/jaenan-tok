@@ -44,7 +44,9 @@ BEATS = [
 PREVIEWS = {
     "iPhone-6.9in": dict(w=886, h=1920, raw="iphone-large", vh=1480, y=372, r=74, bezel=14),
     "iPhone-6.3in": dict(w=886, h=1920, raw="iphone-medium", vh=1480, y=372, r=74, bezel=14),
-    "iPad-13in": dict(w=1200, h=1600, raw="ipad-13", vh=1196, y=340, r=26, bezel=16),
+    # The iPad status bar shows the date, which simctl cannot hide and Apple
+    # advises against in a preview, so the strip is cropped off the footage.
+    "iPad-13in": dict(w=1200, h=1600, raw="ipad-13", vh=1196, y=340, r=26, bezel=16, crop_top=64),
 }
 
 
@@ -82,7 +84,8 @@ def cut(lang, folder, spec, fonts):
         sys.exit(f"{movie} ends before the last beat: record it again")
 
     w, h, vh = spec["w"], spec["h"], spec["vh"]
-    vw = round(vh * int(source["width"]) / int(source["height"]) / 2) * 2
+    crop_top = spec.get("crop_top", 0)
+    vw = round(vh * int(source["width"]) / (int(source["height"]) - crop_top) / 2) * 2
     geometry = dict(w=w, h=h, x=(w - vw) // 2, y=spec["y"], vw=vw, vh=vh,
                     r=spec["r"], bezel=spec["bezel"])
     if fonts:
@@ -95,7 +98,7 @@ def cut(lang, folder, spec, fonts):
         mask = layer(tmp, "mask", vw, vh, layer="mask", **geometry)
         inputs = ["-ss", f"{start:.3f}", "-t", str(LENGTH), "-i", str(movie),
                   "-loop", "1", "-t", str(LENGTH), "-i", str(base), "-i", str(mask)]
-        graph = [f"[0:v]fps=30,tpad=stop_mode=clone:stop_duration={LENGTH},scale={vw}:{vh}:flags=lanczos,format=rgba[footage]",
+        graph = [f"[0:v]fps=30,tpad=stop_mode=clone:stop_duration={LENGTH},crop=iw:ih-{crop_top}:0:{crop_top},scale={vw}:{vh}:flags=lanczos,format=rgba[footage]",
                  "[2:v]format=gray[shape]",
                  "[footage][shape]alphamerge[screen]",
                  f"[1:v][screen]overlay={geometry['x']}:{geometry['y']}[v0]"]
