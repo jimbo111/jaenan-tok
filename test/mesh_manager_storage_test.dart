@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jaenan_tok/core/crypto/encryption_service.dart';
 import 'package:jaenan_tok/core/crypto/identity_service.dart';
 import 'package:jaenan_tok/core/mesh/mesh_manager.dart';
 import 'package:jaenan_tok/core/storage/message_db.dart';
+import 'package:jaenan_tok/models/channel.dart';
 import 'package:jaenan_tok/models/message.dart';
 import 'package:jaenan_tok/models/peer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -114,15 +118,33 @@ void main() {
     expect(errors, [MeshError.dmSessionNotReady]);
   });
 
-  test('clearMessages empties the in-memory history and notifies', () async {
+  test('clearLocalData drops messages, channels, channel keys and sessions',
+      () async {
+    final encryption = EncryptionService.instance;
+    expect(await manager.joinChannel('#open2'), isTrue);
+    expect(await manager.joinChannel('#secret', password: 'pw'), isTrue);
+    manager.onChannelAnnounced(MeshChannel(
+        id: '#nearby', type: ChannelType.userCreated));
+    expect(encryption.registerPeer('p1', Uint8List(32)), isTrue);
     expect(manager.messages, isNotEmpty);
     final emitted = <List<MeshMessage>>[];
     final sub = manager.messagesStream.listen(emitted.add);
-    manager.clearMessages();
+
+    manager.clearLocalData();
     await settle();
     await sub.cancel();
 
+    const defaults = {'lobby', MeshManager.emergencyChannelId};
     expect(manager.messages, isEmpty);
     expect(emitted.last, isEmpty);
+    expect(manager.joinedChannels, defaults);
+    expect(manager.discoveredChannels, isEmpty);
+    expect(manager.currentChannel, 'lobby');
+    expect((await store.loadJoinedChannels()).keys.toSet(), defaults);
+    expect(encryption.hasChannelKey('#secret'), isFalse);
+    // The pin went with the session: a different key is accepted again.
+    expect(encryption.registerPeer('p1', Uint8List(32)..[0] = 1), isTrue);
+    // A protected channel is not remembered as protected either.
+    expect(await manager.joinChannel('#secret'), isTrue);
   });
 }

@@ -366,11 +366,29 @@ class MeshManager implements BleMeshDelegate {
     }
   }
 
-  /// Drops the in-memory message history. Call after the stored messages
-  /// were deleted, so open screens stop showing them.
-  void clearMessages() {
+  /// Forgets everything "delete all data" removes from storage, so nothing
+  /// of it stays in effect until the app restarts: the message history,
+  /// every channel except the two built-in ones (with its key), the
+  /// discovered channels, and all DM sessions.
+  void clearLocalData() {
     _messages.clear();
     _emitMessages();
+
+    for (final channelId in _joinedChannels) {
+      _encryption.removeChannelKey(channelId);
+    }
+    _joinedChannels
+      ..clear()
+      ..addAll({MeshConstants.defaultChannel, emergencyChannelId});
+    _protectedChannels.clear();
+    _lockedChannels.clear();
+    _discoveredChannels.clear();
+    _currentChannel = MeshConstants.defaultChannel;
+    _emitChannels();
+    _currentChannelController.add(_currentChannel);
+    _persistChannels();
+
+    _encryption.clearSessions();
   }
 
   /// 특정 채널의 메시지만 필터링

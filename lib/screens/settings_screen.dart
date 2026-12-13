@@ -250,7 +250,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ReportService.instance.reset();
       DmConsentService.instance.reset();
       await MessageDb.instance.deleteAllMessages();
-      MeshManager.instance.clearMessages();
+      MeshManager.instance.clearLocalData();
     } catch (_) {
       if (mounted) {
         _showSnackBar(AppLocalizations.of(context)!.dataDeleteFailed);

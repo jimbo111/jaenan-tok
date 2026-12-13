@@ -318,6 +318,14 @@ class EncryptionService {
     _peerPublicKeys.remove(peerId);
   }
 
+  /// Forgets every Noise session and pinned peer key ("delete all data").
+  /// Peers still in range are pinned again by their next announce and a new
+  /// handshake follows.
+  void clearSessions() {
+    _sessions.clear();
+    _peerPublicKeys.clear();
+  }
+
   /// 채널 키 제거 (채널 나가기 시 호출)
   void removeChannelKey(String channelId) {
     _channelKeys.remove(channelId);
