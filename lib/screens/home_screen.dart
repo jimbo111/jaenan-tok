@@ -45,15 +45,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         centerTitle: false,
         actions: [
-          // Scale the pill down rather than overflow the toolbar when a
-          // large font size makes it wider than the space next to the title.
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 168),
-            child: const FittedBox(
-              fit: BoxFit.scaleDown,
-              child: BleStatusIndicator(),
-            ),
-          ),
+          const BleStatusIndicator(),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: l.settingsTooltip,

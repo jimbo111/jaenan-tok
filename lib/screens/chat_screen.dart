@@ -157,17 +157,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             isEmergencyChannel ? JColors.emergencyDark : null,
         foregroundColor: isEmergencyChannel ? theme.colorScheme.onPrimary : null,
         title: Text(displayName, style: JTextStyle.titleMedium),
-        actions: [
-          // Scale the pill down rather than overflow the toolbar when a
-          // large font size makes it wider than the space next to the title.
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 168),
-            child: const FittedBox(
-              fit: BoxFit.scaleDown,
-              child: BleStatusIndicator(),
-            ),
-          ),
-          const SizedBox(width: JSpacing.md),
+        actions: const [
+          BleStatusIndicator(),
+          SizedBox(width: JSpacing.md),
         ],
       ),
       body: Column(
