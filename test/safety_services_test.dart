@@ -65,51 +65,38 @@ void main() {
       expect(limiter.allowRelay(), isTrue);
     });
 
-    test('verification budget is per claimed sender and recovers', () {
+    test('verification budget is per arrival link and recovers', () {
       var allowed = 0;
-      for (var i = 0; i < 200; i++) {
-        if (limiter.allowVerification('x')) allowed++;
+      for (var i = 0; i < 400; i++) {
+        if (limiter.allowVerification('link-a')) allowed++;
       }
-      expect(allowed, RateLimiter.maxVerificationsPerPeer);
-      // Packets claiming another sender are unaffected.
-      expect(limiter.allowVerification('y'), isTrue);
+      expect(allowed, RateLimiter.maxVerificationsPerLink);
+      // Packets arriving on another link are unaffected.
+      expect(limiter.allowVerification('link-b'), isTrue);
 
       advance(const Duration(seconds: 10, milliseconds: 1));
-      expect(limiter.allowVerification('x'), isTrue);
+      expect(limiter.allowVerification('link-a'), isTrue);
     });
 
-    test('verification has a global cap across senders', () {
+    test('verification has a global cap across links', () {
       var allowed = 0;
       for (var i = 0; i < 1000; i++) {
-        if (limiter.allowVerification('sender-$i')) allowed++;
+        if (limiter.allowVerification('link-$i')) allowed++;
       }
       expect(allowed, RateLimiter.maxVerificationsPerWindow);
       advance(const Duration(seconds: 10, milliseconds: 1));
-      expect(limiter.allowVerification('sender-0'), isTrue);
-    });
-
-    test('announce checks have their own cap', () {
-      var allowed = 0;
-      for (var i = 0; i < 1000; i++) {
-        if (limiter.allowAnnounceVerification()) allowed++;
-      }
-      expect(allowed, RateLimiter.maxAnnounceVerificationsPerWindow);
-      // Content checks are not affected.
-      expect(limiter.allowVerification('x'), isTrue);
-
-      advance(const Duration(seconds: 10, milliseconds: 1));
-      expect(limiter.allowAnnounceVerification(), isTrue);
+      expect(limiter.allowVerification('link-0'), isTrue);
     });
 
     test('a refused verification does not use up either budget', () {
-      for (var i = 0; i < RateLimiter.maxVerificationsPerPeer; i++) {
-        limiter.allowVerification('x');
+      for (var i = 0; i < RateLimiter.maxVerificationsPerLink; i++) {
+        limiter.allowVerification('link-a');
       }
-      // Refused for x: must not count toward the global cap.
+      // Refused for link-a: must not count toward the global cap.
       for (var i = 0; i < 1000; i++) {
-        limiter.allowVerification('x');
+        limiter.allowVerification('link-a');
       }
-      expect(limiter.allowVerification('y'), isTrue);
+      expect(limiter.allowVerification('link-b'), isTrue);
     });
 
     test('idle peer histories are pruned (spoofed sender IDs)', () {

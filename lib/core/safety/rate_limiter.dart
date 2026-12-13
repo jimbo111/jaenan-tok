@@ -29,13 +29,10 @@ class RateLimiter {
   /// 글로벌 릴레이 카운터
   final List<int> _relayHistory = [];
 
-  /// Signature checks started in the current window: all senders, and per
-  /// claimed sender ID.
+  /// Signature checks started in the current window: in total, and per
+  /// arrival link.
   final List<int> _verifyHistory = [];
-  final Map<String, List<int>> _peerVerifyHistory = {};
-
-  /// Announce signature checks started in the current window.
-  final List<int> _announceVerifyHistory = [];
+  final Map<String, List<int>> _linkVerifyHistory = {};
 
   /// 임시 블랙리스트 (과도한 전송 피어): peerId → blacklisted at
   final Map<String, int> _blacklist = {};
@@ -55,32 +52,23 @@ class RateLimiter {
   /// 글로벌 릴레이 예산 (분당)
   static const int maxRelaysPerMinute = 300;
 
-  /// Signature checks per window for packets claiming one sender ID. Twice
-  /// [maxMessagesPerPeer], so a peer at its own limit still has room when
-  /// forged copies under its ID are arriving too.
-  static const int maxVerificationsPerPeer = 60;
+  /// Signature checks per window for packets (content and announces) that
+  /// arrived over one link. A link is the one thing about an unverified
+  /// packet that its sender cannot forge, so a flood only uses up the budget
+  /// of the link it comes in on. A link carries relayed traffic from many
+  /// peers, hence more room than [maxMessagesPerPeer]: five peers sending
+  /// flat out through one neighbor fit.
+  static const int maxVerificationsPerLink = 150;
 
-  /// Content signature checks per window, all senders together. With
-  /// [maxAnnounceVerificationsPerWindow] this is the CPU bound, and link throughput alone is not
-  /// one: Ed25519 here is pure Dart on the UI isolate, measured at about
-  /// 1.4 ms per check on a desktop VM and assumed around 5 ms on a mid-range
-  /// phone, while one BLE link can carry on the order of a hundred or more
-  /// small packets per second. Unchecked, a single flooding link could
-  /// keep the isolate busy verifying. 500 checks per 10 s is at most about
-  /// 2.5 s of work, a quarter of the isolate. Normal load is far below it:
-  /// sixteen peers sending flat out at [maxMessagesPerPeer] use 480.
+  /// Signature checks per window over all links. This is the CPU bound,
+  /// and link throughput alone is not one: Ed25519 here is pure Dart on the
+  /// UI isolate, measured at about 1.4 ms per check on a desktop VM and
+  /// assumed around 5 ms on a mid-range phone, while one BLE link can carry
+  /// on the order of a hundred or more small packets per second. 500 checks
+  /// per 10 s is at most about 2.5 s of work, a quarter of the isolate.
+  /// It takes four links flooding at once to reach it; normal load is far
+  /// below (sixteen peers at [maxMessagesPerPeer] use 480).
   static const int maxVerificationsPerWindow = 500;
-
-  /// Announce signature checks per window, all senders together: at most
-  /// about 1 s of work per 10 s by the same estimate. Peers announce every
-  /// 30 s, so a hundred of them use about 35.
-  ///
-  /// Kept apart from the content budget so that neither kind of flood can
-  /// stop the other kind of packet. There is deliberately no per-sender cap
-  /// here: an announce cannot be held for later, so a handful of forgeries
-  /// under one ID would be enough to drop that peer's real heartbeat, and
-  /// the peer would time out.
-  static const int maxAnnounceVerificationsPerWindow = 200;
 
   /// 블랙리스트 지속 시간 (초) — 짧게 유지하여 SOS 차단 최소화
   static const int blacklistDurationSeconds = 15;
@@ -133,14 +121,10 @@ class RateLimiter {
     return true;
   }
 
-  /// Whether a signature check may run now for a packet that claims to be
-  /// from [peerId], and counts it if so.
-  ///
-  /// The sender ID is unauthenticated here, so the per-sender budget only
-  /// keeps a flood forged under one ID from using up the checks of every
-  /// other sender; it must not be used to blacklist. A refusal means "not
-  /// now": the caller should keep the packet for later rather than drop it.
-  bool allowVerification(String peerId) {
+  /// Whether a signature check may run now for a packet that arrived over
+  /// [link], and counts it if so. A refusal means "not now": content should
+  /// be kept for later rather than dropped.
+  bool allowVerification(String link) {
     final now = _nowMicros();
     final cutoff = now - _windowMicros;
     _pruneIdlePeers(now);
@@ -148,26 +132,12 @@ class RateLimiter {
     _verifyHistory.removeWhere((t) => t < cutoff);
     if (_verifyHistory.length >= maxVerificationsPerWindow) return false;
 
-    final history = _peerVerifyHistory[peerId] ??= [];
+    final history = _linkVerifyHistory[link] ??= [];
     history.removeWhere((t) => t < cutoff);
-    if (history.length >= maxVerificationsPerPeer) return false;
+    if (history.length >= maxVerificationsPerLink) return false;
 
     history.add(now);
     _verifyHistory.add(now);
-    return true;
-  }
-
-  /// Whether an announce signature check may run now, and counts it if so.
-  bool allowAnnounceVerification() {
-    final now = _nowMicros();
-    final cutoff = now - _windowMicros;
-
-    _announceVerifyHistory.removeWhere((t) => t < cutoff);
-    if (_announceVerifyHistory.length >= maxAnnounceVerificationsPerWindow) {
-      return false;
-    }
-
-    _announceVerifyHistory.add(now);
     return true;
   }
 
@@ -189,13 +159,12 @@ class RateLimiter {
     _lastPruneMicros = now;
     final cutoff = now - _windowMicros;
     _peerHistory.removeWhere((_, h) => h.isEmpty || h.last < cutoff);
-    _peerVerifyHistory.removeWhere((_, h) => h.isEmpty || h.last < cutoff);
+    _linkVerifyHistory.removeWhere((_, h) => h.isEmpty || h.last < cutoff);
   }
 
   /// 연결 해제된 피어의 히스토리 정리 (메모리 누수 방지)
   void removePeer(String peerId) {
     _peerHistory.remove(peerId);
-    _peerVerifyHistory.remove(peerId);
     _blacklist.remove(peerId);
   }
 
@@ -205,8 +174,7 @@ class RateLimiter {
     _peerHistory.clear();
     _relayHistory.clear();
     _verifyHistory.clear();
-    _peerVerifyHistory.clear();
-    _announceVerifyHistory.clear();
+    _linkVerifyHistory.clear();
     _blacklist.clear();
   }
 

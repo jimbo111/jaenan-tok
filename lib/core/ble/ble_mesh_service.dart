@@ -575,19 +575,23 @@ class BleMeshService {
   // -- 패킷 처리 --
 
   void _handleReceivedData(Uint8List data, String viaLink) {
-    _handleIncoming(data, viaLink);
+    _handleIncoming(data, viaLink, 'c:$viaLink');
   }
 
   /// Entry point for bytes from either role. [viaLink] is the link key of the
   /// Central connection the packet arrived on, or null for the Peripheral
-  /// path. Input is untrusted: nothing in here may throw to the caller.
-  void _handleIncoming(Uint8List data, String? viaLink) {
+  /// path. [arrival] names the physical link in either role ('c:' + link key
+  /// or 'p:' + device id); unlike the sender ID inside the packet it cannot
+  /// be forged, so the signature-check budget is charged to it.
+  /// Input is untrusted: nothing in here may throw to the caller.
+  void _handleIncoming(Uint8List data, String? viaLink, String arrival) {
     if (!_isRunning) return;
     try {
       final packet = MeshPacket.fromBinaryData(data);
       if (packet == null) return;
       final sourcePeerId = hex.encode(packet.senderId);
-      _processReceivedPacket(packet, sourcePeerId, viaLink).catchError((Object e) {
+      _processReceivedPacket(packet, sourcePeerId, viaLink, arrival)
+          .catchError((Object e) {
         _log('packet processing failed: $e');
       });
     } catch (e) {
@@ -599,10 +603,11 @@ class BleMeshService {
   /// [viaLink] (null = Peripheral path). Test hook; needs no radio.
   @visibleForTesting
   Future<void> debugProcessPacket(MeshPacket packet, {String? viaLink}) =>
-      _processReceivedPacket(packet, hex.encode(packet.senderId), viaLink);
+      _processReceivedPacket(packet, hex.encode(packet.senderId), viaLink,
+          viaLink == null ? 'p:test' : 'c:$viaLink');
 
-  Future<void> _processReceivedPacket(
-      MeshPacket packet, String sourcePeerId, String? viaLink) async {
+  Future<void> _processReceivedPacket(MeshPacket packet, String sourcePeerId,
+      String? viaLink, String arrival) async {
     // Our own packets come back when a neighbor relays them (the Peripheral
     // path cannot exclude the origin). Never process or re-relay them; a
     // looped-back announce would otherwise list this device as its own peer.
@@ -649,7 +654,9 @@ class BleMeshService {
       case MessageType.announce:
         // Self-verifying (carries its own key). Rejected announces are not
         // relayed.
-        if (!await _handleAnnounce(packet, sourcePeerId, viaLink)) return;
+        if (!await _handleAnnounce(packet, sourcePeerId, viaLink, arrival)) {
+          return;
+        }
       case MessageType.keyExchange:
         // Authenticated by the Noise handshake itself.
         await _handleKeyExchange(packet, sourcePeerId);
@@ -659,12 +666,11 @@ class BleMeshService {
         if (packet.signature == null) return; // 서명 없는 패킷 거부
 
         final signingKey = _activePeers[sourcePeerId]?.signingPublicKey;
-        if (signingKey == null ||
-            !_rateLimiter.allowVerification(sourcePeerId)) {
+        if (signingKey == null || !_rateLimiter.allowVerification(arrival)) {
           // The signature cannot be checked right now: either the sender's
-          // key is not known yet, or the signature-check budget is used up
-          // (forged packets cost a check each and cannot be charged to
-          // anyone, so the checks run on a budget). Never deliver unverified
+          // key is not known yet, or the signature-check budget of the link
+          // it arrived on is used up (forged packets cost a check each, so
+          // the checks run on a budget). Never deliver unverified
           // content, and do not drop it either: hold it until the sender's
           // next announce, which verifies and delivers it. It is still
           // relayed below so multi-hop delivery keeps working (other peers
@@ -765,8 +771,8 @@ class BleMeshService {
   }
 
   /// Returns true when the announce was accepted (and may be relayed).
-  Future<bool> _handleAnnounce(
-      MeshPacket packet, String peerId, String? viaLink) async {
+  Future<bool> _handleAnnounce(MeshPacket packet, String peerId,
+      String? viaLink, String arrival) async {
     final announce = PayloadCodec.decodeAnnounce(packet.payload);
     if (announce == null) return false;
 
@@ -801,11 +807,14 @@ class BleMeshService {
       _log('announce for ${peerId.substring(0, peerId.length.clamp(0, 8))} with a different key — dropped');
       return false;
     }
-    // Announce signature checks run on their own global budget, or an
-    // announce flood would get around the CPU bound. There is nowhere to
-    // hold an announce, so one over budget is dropped; its dedup mark is
-    // cleared so a copy received later is looked at again.
-    if (!_rateLimiter.allowAnnounceVerification()) {
+    // Announce signature checks count against the arrival link's budget
+    // like content, or an announce flood would get around the CPU bound.
+    // A known peer's announce gets no exemption: its key is public, so a
+    // forgery can carry it too and nothing tells them apart before the
+    // check. There is nowhere to hold an announce, so one over budget is
+    // dropped; its dedup mark is cleared so a copy received later (or over
+    // another link) is looked at again.
+    if (!_rateLimiter.allowVerification(arrival)) {
       _dedup.unmarkProcessed(packet.signedId);
       return false;
     }
@@ -1306,7 +1315,7 @@ class BleMeshService {
   // -- Peripheral 데이터 수신 --
 
   void _handlePeripheralData(Uint8List data, String deviceId) {
-    _handleIncoming(data, null);
+    _handleIncoming(data, null, 'p:$deviceId');
   }
 
   // -- 유틸리티 --

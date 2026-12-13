@@ -482,21 +482,46 @@ void main() {
       expect(delegate.messages.map((m) => m.content), ['SOS']);
     });
 
-    test('a forged flood under one peer ID does not stop another peer',
+    test('a flood on one link does not delay a genuine packet on another',
         () async {
-      final victim = await newPeer();
-      final other = await newPeer();
+      final peer = await newPeer();
       final attacker = await newPeer();
-      await service.debugProcessPacket(await victim.sign(victim.announce()));
-      await service.debugProcessPacket(await other.sign(other.announce()));
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
 
+      // Forged under the very ID of the genuine sender, but arriving over
+      // the attacker's own link.
       for (var i = 0; i < 400; i++) {
         await service.debugProcessPacket(
-            await attacker.sign(text(victim, 'forged $i')));
+            await attacker.sign(text(peer, 'forged $i')),
+            viaLink: 'link-l');
       }
-      await service.debugProcessPacket(await other.sign(text(other, 'SOS')));
+      await service.debugProcessPacket(await peer.sign(text(peer, 'SOS')),
+          viaLink: 'link-m');
 
       expect(delegate.messages.map((m) => m.content), ['SOS']);
+    });
+
+    test('a forged announce flood on one link does not stop a heartbeat on '
+        'another', () async {
+      final peer = await newPeer();
+      final attacker = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()),
+          viaLink: 'link-m');
+
+      // Each carries the peer's real key, so it passes the pin and costs a
+      // signature check.
+      for (var i = 0; i < 400; i++) {
+        await service.debugProcessPacket(
+            await attacker.sign(peer.announce(nickname: 'n$i')),
+            viaLink: 'link-l');
+      }
+      // The flood was cut off at its own link's budget.
+      expect(RateLimiter.instance.allowVerification('c:link-l'), isFalse);
+
+      await service.debugProcessPacket(
+          await peer.sign(peer.announce(nickname: 'still here')),
+          viaLink: 'link-m');
+      expect(service.activePeers[peer.id]!.nickname, 'still here');
     });
 
     test('a packet over the verification budget is deferred, not lost',
@@ -505,7 +530,7 @@ void main() {
       final attacker = await newPeer();
       await service.debugProcessPacket(await peer.sign(peer.announce()));
 
-      for (var i = 0; i < 100; i++) {
+      for (var i = 0; i < 200; i++) {
         await service
             .debugProcessPacket(await attacker.sign(text(peer, 'forged $i')));
       }
@@ -513,9 +538,11 @@ void main() {
       await service.debugProcessPacket(genuine);
       expect(delegate.messages, isEmpty);
 
-      // Verified when the sender's next announce arrives.
+      // Verified when the sender's next announce gets through; here it
+      // arrives over a link that is not being flooded.
       await Future<void>.delayed(const Duration(milliseconds: 2));
-      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      await service.debugProcessPacket(await peer.sign(peer.announce()),
+          viaLink: 'link-m');
       expect(delegate.messages.map((m) => m.content), ['late']);
     });
 
@@ -539,25 +566,6 @@ void main() {
 
       await service.debugProcessPacket(await peer.sign(peer.announce()));
       expect(delegate.messages.map((m) => m.content), ['again']);
-    });
-
-    test('a forged announce flood is capped and leaves content alone',
-        () async {
-      final victim = await newPeer();
-      final attacker = await newPeer();
-      await service.debugProcessPacket(await victim.sign(victim.announce()));
-
-      // Carries the victim's real key, so it passes the pin and costs a
-      // signature check each time.
-      for (var i = 0; i < 300; i++) {
-        await service.debugProcessPacket(
-            await attacker.sign(victim.announce(nickname: 'n$i')));
-      }
-      expect(RateLimiter.instance.allowAnnounceVerification(), isFalse);
-
-      // Content has its own budget: the victim's packet is verified at once.
-      await service.debugProcessPacket(await victim.sign(text(victim, 'SOS')));
-      expect(delegate.messages.map((m) => m.content), ['SOS']);
     });
 
     test('an announce refused by the cap is accepted when received again',

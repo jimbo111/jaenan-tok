@@ -240,7 +240,7 @@ A packet is dropped if either id is already marked.
 ### Inbound (receive path)
 ```
 BLE packet → (1) Replay window → (2) Dedup (signedId mark) → (3) Sender blacklisted?
-  → (4) Signature verify (60 checks/claimed sender/10s, 500/10s global; over budget → held until the sender's next announce; announces: 200 checks/10s global) → (5) Per-peer rate limit (30 verified/10s) + messageId mark
+  → (4) Signature verify (150 checks/arrival link/10s, 500/10s global, announces included; over-budget content → held until the sender's next announce) → (5) Per-peer rate limit (30 verified/10s) + messageId mark
   → (6) Block check → (7) Keyword filter → (8) Channel membership → UI
 Relay: 300/min global
 ```
