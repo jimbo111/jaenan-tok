@@ -781,4 +781,17 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mapsOpenFailed => '地図アプリを開けませんでした';
+
+  @override
+  String get emergencyToolsTitle => '緊急ツール';
+
+  @override
+  String get text119Action => '119番にSMSで通報';
+
+  @override
+  String get text119Description =>
+      '位置情報を含む韓国の119番への通報文をメッセージアプリで開きます。近くにユーザーがいなくても使えますが、携帯電話の電波が必要です。';
+
+  @override
+  String get text119Failed => 'メッセージアプリを開けませんでした。119番に電話してください。';
 }

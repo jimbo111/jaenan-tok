@@ -782,4 +782,17 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get mapsOpenFailed => '지도 앱을 열 수 없습니다';
+
+  @override
+  String get emergencyToolsTitle => '긴급 도구';
+
+  @override
+  String get text119Action => '119에 문자 신고';
+
+  @override
+  String get text119Description =>
+      '내 위치가 담긴 신고 문자를 문자 앱에서 엽니다. 주변에 재난톡 사용자가 없어도 되지만 이동통신 신호가 필요합니다.';
+
+  @override
+  String get text119Failed => '문자 앱을 열 수 없습니다. 119에 전화해 주세요.';
 }

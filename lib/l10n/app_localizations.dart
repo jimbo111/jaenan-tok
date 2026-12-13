@@ -1565,6 +1565,30 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'지도 앱을 열 수 없습니다'**
   String get mapsOpenFailed;
+
+  /// No description provided for @emergencyToolsTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'긴급 도구'**
+  String get emergencyToolsTitle;
+
+  /// No description provided for @text119Action.
+  ///
+  /// In ko, this message translates to:
+  /// **'119에 문자 신고'**
+  String get text119Action;
+
+  /// No description provided for @text119Description.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 위치가 담긴 신고 문자를 문자 앱에서 엽니다. 주변에 재난톡 사용자가 없어도 되지만 이동통신 신호가 필요합니다.'**
+  String get text119Description;
+
+  /// No description provided for @text119Failed.
+  ///
+  /// In ko, this message translates to:
+  /// **'문자 앱을 열 수 없습니다. 119에 전화해 주세요.'**
+  String get text119Failed;
 }
 
 class _AppLocalizationsDelegate

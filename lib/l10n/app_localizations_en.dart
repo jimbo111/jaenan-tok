@@ -802,4 +802,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapsOpenFailed => 'Couldn\'t open a maps app';
+
+  @override
+  String get emergencyToolsTitle => 'Emergency tools';
+
+  @override
+  String get text119Action => 'Text 119';
+
+  @override
+  String get text119Description =>
+      'Opens your messaging app with a report to Korea\'s 119 that includes your location. Works without nearby users, but needs mobile signal.';
+
+  @override
+  String get text119Failed =>
+      'Couldn\'t open a messaging app. Call 119 instead.';
 }

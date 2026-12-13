@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../core/location/location_service.dart';
 import '../core/mesh/mesh_manager.dart';
 import '../core/safety/dm_consent_service.dart';
+import '../features/emergency/emergency_tools_sheet.dart';
 import '../providers/mesh_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ble_status_indicator.dart';
@@ -208,34 +209,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (!mounted) return;
       final colorScheme = Theme.of(context).colorScheme;
       final l = AppLocalizations.of(context)!;
-      final String toastText;
-      final Color toastColor;
+      final String status;
+      final Color statusColor;
       if (sent) {
-        toastText = position != null
+        status = position != null
             ? l.sosSentWithLocation
             : l.sosSentNoLocation;
-        toastColor = JColors.emergency;
+        statusColor = JColors.emergency;
       } else if (!hadPeer) {
         // 주변에 연결된 재난톡 사용자가 없음 — BLE 문제가 아님.
-        toastText = l.sosNoPeers;
-        toastColor = colorScheme.secondaryContainer;
+        status = l.sosNoPeers;
+        statusColor = colorScheme.onSurface;
       } else {
         // 피어는 있었지만 실제 BLE/암호화 에러로 실패.
-        toastText = l.sosSendFailed;
-        toastColor = colorScheme.error;
+        status = l.sosSendFailed;
+        statusColor = colorScheme.error;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            toastText,
-            style: TextStyle(
-              color: toastColor == colorScheme.secondaryContainer
-                  ? colorScheme.onSecondaryContainer
-                  : Colors.white,
-            ),
-          ),
-          backgroundColor: toastColor,
-        ),
+      // The outcome is shown in a sheet rather than a snackbar so it can
+      // offer what still works with no peers in range: a text to 119.
+      await showEmergencyToolsSheet(
+        context,
+        status: status,
+        statusColor: statusColor,
+        position: position,
+        locationResolved: true,
       );
     } finally {
       if (mounted) setState(() => _sosSending = false);

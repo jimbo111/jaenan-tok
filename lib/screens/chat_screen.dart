@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../core/location/location_service.dart';
 import '../core/safety/block_service.dart';
 import '../core/safety/dm_consent_service.dart';
+import '../features/emergency/emergency_tools_sheet.dart';
 import '../providers/safety_providers.dart';
 import '../models/message.dart';
 import '../theme/app_theme.dart';
@@ -188,9 +189,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             isEmergencyChannel ? JColors.emergencyDark : null,
         foregroundColor: isEmergencyChannel ? theme.colorScheme.onPrimary : null,
         title: Text(displayName, style: JTextStyle.titleMedium),
-        actions: const [
-          BleStatusIndicator(),
-          SizedBox(width: JSpacing.md),
+        actions: [
+          if (isEmergencyChannel)
+            IconButton(
+              onPressed: () => showEmergencyToolsSheet(context),
+              tooltip: l.emergencyToolsTitle,
+              icon: const Icon(Icons.support),
+            ),
+          const BleStatusIndicator(),
+          const SizedBox(width: JSpacing.md),
         ],
       ),
       body: Column(

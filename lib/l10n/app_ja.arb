@@ -361,5 +361,9 @@
   "exportFailed": "データをエクスポートできませんでした — しばらくしてから再試行してください",
   "messageOptionsAction": "メッセージオプションを開く",
   "openInMaps": "地図で開く",
-  "mapsOpenFailed": "地図アプリを開けませんでした"
+  "mapsOpenFailed": "地図アプリを開けませんでした",
+  "emergencyToolsTitle": "緊急ツール",
+  "text119Action": "119番にSMSで通報",
+  "text119Description": "位置情報を含む韓国の119番への通報文をメッセージアプリで開きます。近くにユーザーがいなくても使えますが、携帯電話の電波が必要です。",
+  "text119Failed": "メッセージアプリを開けませんでした。119番に電話してください。"
 }

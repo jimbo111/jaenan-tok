@@ -778,4 +778,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mapsOpenFailed => '无法打开地图应用';
+
+  @override
+  String get emergencyToolsTitle => '紧急工具';
+
+  @override
+  String get text119Action => '发短信给119';
+
+  @override
+  String get text119Description =>
+      '在短信应用中打开发给韩国119的求救短信，其中包含您的位置。附近没有用户也可使用，但需要手机信号。';
+
+  @override
+  String get text119Failed => '无法打开短信应用。请直接拨打119。';
 }
