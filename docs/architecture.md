@@ -108,10 +108,15 @@ meshManagerProvider (Provider<MeshManager> — singleton)
   ├─ bluetoothStateProvider (StreamProvider)
   ├─ connectedPeersProvider (StreamProvider)
   ├─ messagesProvider (StreamProvider)
-  │  └─ channelMessagesProvider (Provider.family<channelId>)
+  │  ├─ channelMessagesProvider (Provider.family<channelId>)
+  │  └─ channelLastMessageProvider (Provider.family<channelId> — channel-row preview)
   ├─ joinedChannelsProvider (StreamProvider)
-  │  └─ discoveredChannelsProvider (Provider<Map<String, bool>>)
+  │  ├─ discoveredChannelsProvider (Provider<Map<String, bool>>)
+  │  └─ protectedHintProvider (joined open channels that peers announce as protected)
   └─ sosAlertProvider (StreamProvider)
+
+Every StreamProvider seeds the current state on subscribe, so screens built
+after MeshManager.start() do not miss events emitted during startup.
 
 blePermissionProvider (StateNotifier<bool>)
   └─ meshInitProvider (FutureProvider — gates on permission)
@@ -130,15 +135,21 @@ Each device operates as **both Central and Peripheral** simultaneously:
 - **Central role:** Scans for nearby peripherals, connects, reads characteristics
 - **Peripheral role:** Advertises service UUID + peer ID, accepts connections, sends notifications
 
-**Connection limits:** Max 7 simultaneous (hardcoded). MTU negotiated at 185 bytes on Central connect.
+**Connection limits:** Max 7 simultaneous links. Only a neighbor's own announce binds its peer ID to a link, so peers reached through relays do not use up connection slots.
 
-**Scan stability:** `_isScanning` flag prevents stop/start loops. Only `_forceRestartScanning()` (called on foreground resume) stops then restarts. Cleanup timer (30s) calls `_startScanning()` which no-ops if already scanning.
+**MTU:** `connect()` requests 512; the app no longer issues a second, smaller request. Links to v1.0.1 Android peers may still run at 185 (182 usable bytes per write). A write larger than a link's MTU is reported as a failed send, and the Peripheral path skips notifications that exceed a subscriber's MTU instead of truncating them.
+
+**Reconnect:** One connect attempt per peer at a time, with backoff of 2 / 5 / 10 / 30 / 60 seconds shared by the scan and reconnect paths. Scan results older than 5 seconds are ignored. Link state is released only on a real disconnect, not after a silence timeout.
+
+**Scan stability:** `_isScanning` flag prevents stop/start loops. Only `_forceRestartScanning()` (called on foreground resume) stops then restarts. The 30 s cleanup timer restarts a scan that the platform stopped on error, and on Android refreshes the scan every 25 minutes so it is never downgraded to opportunistic mode.
 
 **Heartbeat:** Every 30 seconds, the cleanup timer sends `announcePresence()` (prevents 60s idle peer eviction) and re-announces all joined channels (so late-joining peers discover existing channels).
 
 **Advertising:** Deferred until `_handleAdapterState(on)`. `startAdvertising(force: true)` on resume stops and restarts to clear stale iOS background state.
 
-**Dual-path dedup:** `_broadcast()` sends via both Central (write) and Peripheral (notify) paths. Receiver may get the same packet from both. `markProcessed()` runs immediately (before any `await`) to prevent the race condition.
+**Dual-path dedup:** `_broadcast()` sends via both Central (write) and Peripheral (notify) paths. Receiver may get the same packet from both. The packet's `signedId` is marked immediately (before any `await`) to prevent the race; see [Message Deduplication](#message-deduplication).
+
+**Relay:** A packet is relayed at most once (tracked by `signedId` in a set that is never unmarked). Relay skips both the link the packet arrived on and the origin's link, and never relays packets addressed to this device.
 
 ---
 
@@ -176,9 +187,13 @@ Msg 3: → s, se
 (encrypted static + DH)
 ────── Session Ready ──────
 Transport: ChaChaPoly with counter-based nonce
-  - Replay protection: 1000-message sliding window
+  - Replay protection: each nonce accepted once inside a 1000-message window
   - Post-handshake: remote static key verified against announce-provided key
   - Default-deny: unregistered peers rejected at handshake completion
+  - Strict turn order; a failed read rolls the handshake state back
+  - Simultaneous initiation settles on the lower peer ID as initiator; the
+    higher-ID side initiates itself if no session completes within 20 s
+  - The first static key seen for a peer ID is pinned until the session ends
 ```
 
 ### Channel (PBKDF2 → AES-256-GCM)
@@ -190,10 +205,14 @@ Password + channelId
   → AES-256-GCM encrypt/decrypt with random 12-byte nonce
 ```
 
+Key derivation runs in a background isolate so joining a channel does not block the UI. A message decrypted with a channel key must name that same channel.
+
 ### Packet Signing (Ed25519)
 
-- All non-announce, non-keyExchange packets verified against peer's stored signing key
-- Announce packets verified using the signing key included in the announce payload itself
+- Nothing is delivered without a verified signature. Announces are verified with the key they carry; every other packet type (except keyExchange, which the Noise handshake authenticates and which is processed only when addressed to this device) is verified against the sender's announced key.
+- A packet from a sender whose key is not yet known is held (32 entries, at most 4 per sender, 120 s) and still relayed; it is verified and delivered when the sender's announce arrives.
+- Unsigned announces are rejected. A peer's signing key is pinned while the peer is tracked; an announce with a different key is dropped.
+- Messages and channel announces must carry a timestamp within 1 hour in the past and 10 minutes in the future (announces: 10 minutes either way). The timestamp is part of the signed data and relays do not rewrite it.
 - `sign()` throws `StateError` if IdentityService not initialized (fail-fast, no silent empty bytes)
 
 ---
@@ -210,15 +229,17 @@ Device B receives channelAnnounce
   → _handleChannelAnnounce() → PayloadCodec.decodeChannelAnnounce()
   → MeshManager.onChannelAnnounced(channel)
   → _discoveredChannels['#shelter'] = true (isProtected)
-  → UI shows "#shelter" with "🔒 참여" button
+  → UI shows "#shelter" with a lock and a join button
 
-Device B taps "🔒 참여"
+Device B taps join
   → Password dialog → joinChannel('#shelter', password: '1234')
   → PBKDF2 key derivation → can now decrypt channel messages
   → Re-announces channel to other peers (preserves isProtected flag)
 
 Heartbeat: Every 30s + on resume, all joined channels re-announced
 ```
+
+The protected flag is advisory: any peer can announce any channel name as protected. Joining without a password is allowed after a warning that messages will not be encrypted. If a joined open channel is later announced as protected (for example a protected channel restored from a v1.0.1 database), the chat shows a dismissible banner offering to enter the password. Channel keys live only in memory, so after a restart protected channels move to the Discovered list and ask for the password again. The discovered list is capped at 100 entries.
 
 ---
 
@@ -256,6 +277,7 @@ DM:        User text → (1) Block check → (2) Keyword filter → Noise XX enc
 ## SQLite Schema
 
 ```sql
+-- Schema version 2. v1 databases are upgraded in place without data loss.
 CREATE TABLE messages (
   id TEXT PRIMARY KEY,
   channel_id TEXT NOT NULL,
@@ -268,11 +290,18 @@ CREATE TABLE messages (
   message_type TEXT NOT NULL
 );
 CREATE INDEX idx_messages_channel ON messages(channel_id, timestamp DESC);
+CREATE INDEX idx_messages_timestamp ON messages(timestamp);  -- v2
 
 CREATE TABLE joined_channels (
-  channel_id TEXT PRIMARY KEY
+  channel_id TEXT PRIMARY KEY,
+  is_protected INTEGER NOT NULL DEFAULT 0                    -- v2
 );
 ```
+
+- Startup loads the newest 1,000 messages in time order (the in-memory list is capped at 2,000).
+- The table is pruned to the newest 50,000 rows each time the database opens.
+- Joined channels are written in one transaction. Messages left in `sending` by a killed app are restored as `failed`.
+- The database file and SharedPreferences are excluded from Android cloud backup and device-to-device transfer.
 
 ---
 
