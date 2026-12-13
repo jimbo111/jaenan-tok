@@ -203,6 +203,9 @@ class MeshManager implements BleMeshDelegate {
   /// 채널에 브로드캐스트 메시지 전송
   Future<bool> sendBroadcast(String text, {String? channelId}) async {
     final channel = channelId ?? _currentChannel;
+    // '@' channels are DMs. Broadcasting one would send the text unencrypted
+    // to every peer; DMs must go through sendDirectMessage.
+    if (channel.startsWith('@')) return false;
     final trimmed = text.trim();
     if (trimmed.isEmpty) return false;
 

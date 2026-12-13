@@ -73,6 +73,16 @@ void main() {
     });
   });
 
+  group('sendBroadcast', () {
+    test('refuses DM channels so DM text is never broadcast', () async {
+      final before = manager.messages.length;
+      expect(
+          await manager.sendBroadcast('secret', channelId: '@0011223344556677'),
+          isFalse);
+      expect(manager.messages.length, before);
+    });
+  });
+
   group('resolveIncomingChannel', () {
     const me = 'aaaaaaaaaaaaaaaa';
     const sender = 'bbbbbbbbbbbbbbbb';
