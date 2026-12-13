@@ -137,6 +137,40 @@ void main() {
     });
   });
 
+  group('platform reduce motion (iOS reports it outside MediaQuery)', () {
+    testWidgets('shows steady white', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(_app(FindMeScreen(effects: _FakeEffects())));
+      for (var i = 0; i < 200; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(_strobeColor(tester), Colors.white);
+      }
+    });
+
+    testWidgets('turning it on mid-signal stops the strobe, and off resumes',
+        (tester) async {
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(_app(FindMeScreen(effects: _FakeEffects())));
+      await tester.pump(strobePhase + const Duration(milliseconds: 10));
+      expect(_strobeColor(tester), Colors.black);
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await tester.pump();
+      for (var i = 0; i < 100; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(_strobeColor(tester), Colors.white);
+      }
+
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      await tester.pump(strobePhase + const Duration(milliseconds: 10));
+      expect(_strobeColor(tester), Colors.black);
+    });
+  });
+
   group('FindMeScreen', () {
     testWidgets('starts the effects once and has a large Stop button',
         (tester) async {
@@ -182,6 +216,28 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.byType(FindMeScreen), findsNothing);
+    });
+
+    testWidgets('backgrounding during the exit transition stops the effects '
+        'but does not pop the page underneath', (tester) async {
+      final effects = _FakeEffects();
+      await tester.pumpWidget(_app(_launcher(effects)));
+      await _open(tester);
+
+      // System back, then the app goes to the background mid-transition.
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(FindMeScreen), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(effects.running, isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byType(FindMeScreen), findsNothing);
+      expect(find.text('open'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('removing the screen any other way also stops the effects',

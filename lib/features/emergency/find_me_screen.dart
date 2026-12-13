@@ -54,9 +54,21 @@ class _FindMeScreenState extends State<FindMeScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Reduce motion: a steady white screen instead of a strobe.
-    final steady = MediaQuery.disableAnimationsOf(context);
-    if (steady) {
+    _syncStrobe();
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() => setState(_syncStrobe);
+
+  /// Android reports "remove animations" through MediaQuery; iOS reports
+  /// Reduce Motion only as a platform accessibility feature.
+  bool get _reduceMotion =>
+      MediaQuery.disableAnimationsOf(context) ||
+      View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
+
+  /// Reduce motion: a steady white screen instead of a strobe.
+  void _syncStrobe() {
+    if (_reduceMotion) {
       _strobe?.cancel();
       _strobe = null;
       _white = true;
@@ -83,7 +95,11 @@ class _FindMeScreenState extends State<FindMeScreen>
     _closed = true;
     _strobe?.cancel();
     _effects.stop();
-    Navigator.of(context).pop();
+    // After a system back this route is already on its way out; popping
+    // again would remove the page underneath.
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
