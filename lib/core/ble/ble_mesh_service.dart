@@ -66,6 +66,13 @@ class BleMeshService {
 
   final DeduplicationService _dedup = DeduplicationService();
 
+  /// Counts stop() calls. Receive work notes it before awaiting a signature
+  /// check and gives up if it has changed afterwards, so nothing is
+  /// delivered, relayed, tracked or put on a timer after a stop. A counter
+  /// and not [_isRunning]: a stop followed by a start must not revive work
+  /// from the session before.
+  int _session = 0;
+
   /// signedIds already relayed. Separate from [_dedup] because that mark
   /// can be cleared again (a packet pushed out of the unverified hold may be
   /// held anew for delivery), while this one never is: a packet goes out on
@@ -194,6 +201,9 @@ class BleMeshService {
   }
 
   Future<void> stop() async {
+    // Invalidates receive work that is waiting on a signature check; see
+    // [_session]. Before the early return so it holds for any stop() call.
+    _session++;
     if (!_isRunning) return;
     _isRunning = false;
     _isScanning = false;
@@ -614,6 +624,7 @@ class BleMeshService {
     // path cannot exclude the origin). Never process or re-relay them; a
     // looped-back announce would otherwise list this device as its own peer.
     if (sourcePeerId == IdentityService.instance.myPeerId) return;
+    final session = _session;
 
     // Step 1: replay window. Dedup forgets ids after its retention time, so
     // a signed packet older than that could be replayed and delivered again.
@@ -684,11 +695,13 @@ class BleMeshService {
             data: packet.dataToSign,
             publicKey: signingKey,
           );
+          if (session != _session) return;
           if (!valid || !_claimVerified(packet, sourcePeerId)) return;
           await _deliverVerified(packet, sourcePeerId);
         }
     }
 
+    if (session != _session) return;
     await _relay(packet, sourcePeerId, viaLink);
   }
 
@@ -775,6 +788,7 @@ class BleMeshService {
         _unverifiedHold.where((h) => h.senderId == peerId).toList();
     if (held.isEmpty) return;
     _unverifiedHold.removeWhere((h) => h.senderId == peerId);
+    final session = _session;
     for (final h in held) {
       try {
         final valid = await IdentityService.instance.verifySignature(
@@ -782,6 +796,7 @@ class BleMeshService {
           data: h.packet.dataToSign,
           publicKey: signingKey,
         );
+        if (session != _session) return;
         if (valid && _claimVerified(h.packet, peerId)) {
           await _deliverVerified(h.packet, peerId);
         }
@@ -796,6 +811,7 @@ class BleMeshService {
       String? viaLink, String arrival) async {
     final announce = PayloadCodec.decodeAnnounce(packet.payload);
     if (announce == null) return false;
+    final session = _session;
 
     // 타임스탬프 검증
     final packetTime = packet.timestamp / 1000.0;
@@ -844,6 +860,7 @@ class BleMeshService {
       data: packet.dataToSign,
       publicKey: announce.signingPublicKey,
     );
+    if (session != _session) return false; // stopped while verifying
     if (!valid || keyMismatch()) return false; // 서명 검증 실패 — announce 드롭
 
     // The static (Noise) key is pinned by the crypto layer the same way.

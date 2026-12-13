@@ -758,6 +758,53 @@ void main() {
     });
   });
 
+  group('stop', () {
+    MeshPacket text(_RemotePeer peer, String body) => MeshPacket(
+          type: MessageType.message,
+          senderId: peer.idBytes,
+          payload: PayloadCodec.encodeTextMessage(body, 'lobby'),
+        );
+
+    test('an announce still being verified when the service stops adds no '
+        'peer and releases nothing', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(text(peer, 'held')));
+      final announce = await peer.sign(peer.announce());
+
+      // Runs up to the signature check, then stop() lands before it ends.
+      final inFlight = service.debugProcessPacket(announce);
+      final stopped = service.stop();
+      await inFlight;
+      await stopped;
+
+      expect(service.activePeers.containsKey(peer.id), isFalse);
+      expect(delegate.messages, isEmpty);
+    });
+
+    test('a message still being verified when the service stops is not '
+        'delivered or relayed', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      final relayed = <MeshPacket>[];
+      service.relayEnabled = true;
+      service.debugRelaySink = relayed.add;
+      addTearDown(() {
+        service.relayEnabled = false;
+        service.debugRelaySink = null;
+      });
+      relayed.clear();
+
+      final inFlight =
+          service.debugProcessPacket(await peer.sign(text(peer, 'late')));
+      final stopped = service.stop();
+      await inFlight;
+      await stopped;
+
+      expect(delegate.messages, isEmpty);
+      expect(relayed, isEmpty);
+    });
+  });
+
   group('untrusted input', () {
     test('leave from an unknown sender is ignored', () async {
       final stranger = await newPeer();
