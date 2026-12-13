@@ -366,6 +366,13 @@ class MeshManager implements BleMeshDelegate {
     }
   }
 
+  /// Drops the in-memory message history. Call after the stored messages
+  /// were deleted, so open screens stop showing them.
+  void clearMessages() {
+    _messages.clear();
+    _emitMessages();
+  }
+
   /// 특정 채널의 메시지만 필터링
   List<MeshMessage> messagesForChannel(String channelId) {
     return _messages.where((m) => m.channelId == channelId).toList();

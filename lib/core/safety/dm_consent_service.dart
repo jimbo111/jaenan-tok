@@ -77,6 +77,12 @@ class DmConsentService {
     _controller.add(Map.unmodifiable(_consents));
   }
 
+  /// Forgets the in-memory entries. Call after the stored map was wiped.
+  void reset() {
+    _consents.clear();
+    _controller.add(Map.unmodifiable(_consents));
+  }
+
   /// 피어의 DM 동의 상태 조회
   DmConsentState getConsent(String peerId) =>
       _consents[peerId]?.state ?? DmConsentState.pending;

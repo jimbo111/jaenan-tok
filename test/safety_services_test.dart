@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jaenan_tok/core/crypto/identity_service.dart';
+import 'package:jaenan_tok/core/safety/block_service.dart';
 import 'package:jaenan_tok/core/safety/dm_consent_service.dart';
 import 'package:jaenan_tok/core/safety/keyword_filter.dart';
 import 'package:jaenan_tok/core/safety/rate_limiter.dart';
@@ -194,6 +196,47 @@ void main() {
       expect(service.consents.containsKey('spam-0'), isFalse);
       expect(service.consents.containsKey(
           'spam-${DmConsentService.maxPendingRequests + 9}'), isTrue);
+    });
+  });
+
+  group('reset after "delete all data"', () {
+    // The settings screen clears SharedPreferences and then resets the
+    // services, which otherwise keep serving the deleted data until restart.
+    test('services forget their in-memory state', () async {
+      SharedPreferences.setMockInitialValues({});
+      final identity = IdentityService.instance;
+      await identity.initialize();
+      await identity.setNickname('Kim');
+      final block = BlockService.instance;
+      await block.initialize();
+      await block.blockPeer('bad', nickname: 'B');
+      final reports = ReportService.instance;
+      await reports.initialize();
+      await reports.report(
+        messageId: 'm',
+        senderId: 's',
+        senderNickname: 'n',
+        content: 'c',
+        type: ReportType.spam,
+      );
+      final consent = DmConsentService.instance;
+      await consent.initialize();
+      await consent.accept('friend');
+      final emitted = <Map<String, DmConsentEntry>>[];
+      final sub = consent.stream.listen(emitted.add);
+
+      identity.reset();
+      block.reset();
+      reports.reset();
+      consent.reset();
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+
+      expect(identity.myNickname, IdentityService.defaultNickname);
+      expect(block.isBlocked('bad'), isFalse);
+      expect(reports.pendingCount, 0);
+      expect(consent.consents, isEmpty);
+      expect(emitted.last, isEmpty);
     });
   });
 }

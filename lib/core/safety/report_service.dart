@@ -89,6 +89,9 @@ class ReportService {
     }
   }
 
+  /// Forgets the in-memory queue. Call after the stored queue was wiped.
+  void reset() => _queue.clear();
+
   /// 메시지 신고
   Future<void> report({
     required String messageId,

@@ -21,7 +21,10 @@ class IdentityService {
   Completer<void>? _initCompleter;
 
   String? _myPeerId;
-  String _myNickname = '재난톡 사용자';
+  /// Nickname used until the user sets one.
+  static const String defaultNickname = '재난톡 사용자';
+
+  String _myNickname = defaultNickname;
 
   // X25519 정적 DH 키 (Noise XX 핸드셰이크용)
   SimpleKeyPair? _staticKeyPair;
@@ -63,7 +66,7 @@ class IdentityService {
       }
 
       // 닉네임
-      _myNickname = prefs.getString('mesh_nickname') ?? '재난톡 사용자';
+      _myNickname = prefs.getString('mesh_nickname') ?? defaultNickname;
 
       // X25519 정적 DH 키
       final storedStaticSeed = prefs.getString('mesh_x25519_seed');
@@ -113,6 +116,17 @@ class IdentityService {
     _myNickname = nickname;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('mesh_nickname', nickname);
+  }
+
+  /// Call after the stored identity was wiped ("delete all data").
+  ///
+  /// The nickname goes back to the default right away. The peer ID and keys
+  /// stay in memory for the rest of this run on purpose: the radio is
+  /// advertising under this peer ID and peers have pinned these keys, so
+  /// swapping them needs a full mesh restart. Their stored seeds are gone,
+  /// so the next launch generates a new identity.
+  void reset() {
+    _myNickname = defaultNickname;
   }
 
   /// Ed25519 서명 생성

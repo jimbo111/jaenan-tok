@@ -113,4 +113,16 @@ void main() {
 
     expect(errors, [MeshError.dmSessionNotReady]);
   });
+
+  test('clearMessages empties the in-memory history and notifies', () async {
+    expect(manager.messages, isNotEmpty);
+    final emitted = <List<MeshMessage>>[];
+    final sub = manager.messagesStream.listen(emitted.add);
+    manager.clearMessages();
+    await settle();
+    await sub.cancel();
+
+    expect(manager.messages, isEmpty);
+    expect(emitted.last, isEmpty);
+  });
 }

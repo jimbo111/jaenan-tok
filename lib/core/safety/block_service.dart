@@ -43,6 +43,9 @@ class BlockService {
     }
   }
 
+  /// Forgets the in-memory list. Call after the stored list was wiped.
+  void reset() => _blockedPeers.clear();
+
   /// 피어 차단 여부 확인
   bool isBlocked(String peerId) => _blockedPeers.containsKey(peerId);
 

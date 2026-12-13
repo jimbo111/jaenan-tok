@@ -9,9 +9,13 @@ import '../core/ble/ble_mesh_service.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/locale_provider.dart';
 import '../core/crypto/identity_service.dart';
+import '../core/mesh/mesh_manager.dart';
+import '../core/safety/block_service.dart';
+import '../core/safety/dm_consent_service.dart';
 import '../core/safety/report_service.dart';
 import '../core/storage/message_db.dart';
 import '../providers/mesh_providers.dart';
+import '../providers/safety_providers.dart';
 import '../theme/app_theme.dart';
 import 'blocked_users_screen.dart';
 import 'legal_screen.dart';
@@ -232,7 +236,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (onboardingComplete) {
         await prefs.setBool('onboarding_complete', true);
       }
+      // The services cache what was just wiped; without this, blocks, DM
+      // consents, reports and the nickname stay in effect until restart.
+      IdentityService.instance.reset();
+      BlockService.instance.reset();
+      ReportService.instance.reset();
+      DmConsentService.instance.reset();
       await MessageDb.instance.deleteAllMessages();
+      MeshManager.instance.clearMessages();
     } catch (_) {
       if (mounted) {
         _showSnackBar(AppLocalizations.of(context)!.dataDeleteFailed);
@@ -244,6 +255,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       // the next launch, and the language override stayed active.
       container.invalidate(relayConsentProvider);
       container.invalidate(localeProvider);
+      container.invalidate(blockedPeersProvider);
+      container.invalidate(myNicknameProvider);
+      if (mounted) {
+        _nicknameController.text = IdentityService.instance.myNickname;
+      }
     }
 
     if (mounted) {
