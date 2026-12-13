@@ -1,21 +1,39 @@
+import 'package:flutter/foundation.dart';
+
 /// 피어별 메시지 수신 속도 제한
 ///
 /// 재난 상황에서 악의적 기기의 메시지 폭탄으로부터 배터리를 보호합니다.
 /// TTL=7 릴레이 증폭 공격을 방지합니다.
+///
+/// Times come from a monotonic clock, so wall-clock changes (manual time
+/// edits, network time sync) cannot extend a window or a blacklist.
 class RateLimiter {
   static RateLimiter? _instance;
-  static RateLimiter get instance => _instance ??= RateLimiter._();
+  static RateLimiter get instance =>
+      _instance ??= RateLimiter._(_monotonicMicros);
 
-  RateLimiter._();
+  RateLimiter._(this._nowMicros);
 
-  /// 피어별 수신 기록: peerId → 타임스탬프 목록
-  final Map<String, List<DateTime>> _peerHistory = {};
+  /// Limiter driven by [nowMicros], a monotonic clock in microseconds.
+  @visibleForTesting
+  RateLimiter.withClock(int Function() nowMicros) : _nowMicros = nowMicros;
+
+  static final Stopwatch _clock = Stopwatch()..start();
+  static int _monotonicMicros() => _clock.elapsedMicroseconds;
+
+  final int Function() _nowMicros;
+
+  /// 피어별 수신 기록: peerId → 타임스탬프 목록 (oldest first)
+  final Map<String, List<int>> _peerHistory = {};
 
   /// 글로벌 릴레이 카운터
-  final List<DateTime> _relayHistory = [];
+  final List<int> _relayHistory = [];
 
-  /// 임시 블랙리스트 (과도한 전송 피어)
-  final Map<String, DateTime> _blacklist = {};
+  /// 임시 블랙리스트 (과도한 전송 피어): peerId → blacklisted at
+  final Map<String, int> _blacklist = {};
+
+  /// Last time idle peer histories were pruned.
+  int _lastPruneMicros = 0;
 
   // -- 설정 --
 
@@ -32,19 +50,24 @@ class RateLimiter {
   /// 블랙리스트 지속 시간 (초) — 짧게 유지하여 SOS 차단 최소화
   static const int blacklistDurationSeconds = 15;
 
+  static const int _windowMicros = windowSeconds * 1000000;
+  static const int _relayWindowMicros = 60 * 1000000;
+  static const int _blacklistMicros = blacklistDurationSeconds * 1000000;
+
   /// 피어로부터의 메시지 수신을 허용하는지 확인
   bool allowMessage(String peerId) {
-    _cleanupBlacklist();
+    final now = _nowMicros();
+    _cleanupBlacklist(now);
+    _pruneIdlePeers(now);
 
     // 블랙리스트 확인
     if (_blacklist.containsKey(peerId)) return false;
 
-    final now = DateTime.now();
-    final cutoff = now.subtract(const Duration(seconds: windowSeconds));
+    final cutoff = now - _windowMicros;
 
     // 피어 기록 정리
     final history = _peerHistory[peerId] ??= [];
-    history.removeWhere((t) => t.isBefore(cutoff));
+    history.removeWhere((t) => t < cutoff);
 
     if (history.length >= maxMessagesPerPeer) {
       // 속도 초과 — 임시 블랙리스트
@@ -59,10 +82,10 @@ class RateLimiter {
 
   /// 릴레이를 허용하는지 확인 (글로벌 예산)
   bool allowRelay() {
-    final now = DateTime.now();
-    final cutoff = now.subtract(const Duration(minutes: 1));
+    final now = _nowMicros();
+    final cutoff = now - _relayWindowMicros;
 
-    _relayHistory.removeWhere((t) => t.isBefore(cutoff));
+    _relayHistory.removeWhere((t) => t < cutoff);
 
     if (_relayHistory.length >= maxRelaysPerMinute) return false;
 
@@ -72,14 +95,22 @@ class RateLimiter {
 
   /// 특정 피어가 블랙리스트에 있는지 확인
   bool isBlacklisted(String peerId) {
-    _cleanupBlacklist();
+    _cleanupBlacklist(_nowMicros());
     return _blacklist.containsKey(peerId);
   }
 
-  void _cleanupBlacklist() {
-    final now = DateTime.now();
-    _blacklist.removeWhere((_, expiry) =>
-        now.difference(expiry).inSeconds > blacklistDurationSeconds);
+  void _cleanupBlacklist(int now) {
+    _blacklist.removeWhere((_, since) => now - since > _blacklistMicros);
+  }
+
+  /// Drop histories with no message inside the window. Sender IDs come from
+  /// the packet header, so without this every spoofed ID would stay in
+  /// memory until the app restarts. Runs at most once per window.
+  void _pruneIdlePeers(int now) {
+    if (now - _lastPruneMicros < _windowMicros) return;
+    _lastPruneMicros = now;
+    final cutoff = now - _windowMicros;
+    _peerHistory.removeWhere((_, h) => h.isEmpty || h.last < cutoff);
   }
 
   /// 연결 해제된 피어의 히스토리 정리 (메모리 누수 방지)
@@ -90,7 +121,9 @@ class RateLimiter {
 
   /// 통계 조회 (디버그/모니터링용)
   ({int activePeers, int relaysThisMinute, int blacklisted}) get stats {
-    _cleanupBlacklist();
+    final now = _nowMicros();
+    _cleanupBlacklist(now);
+    _pruneIdlePeers(now);
     return (
       activePeers: _peerHistory.length,
       relaysThisMinute: _relayHistory.length,

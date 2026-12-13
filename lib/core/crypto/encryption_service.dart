@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:crypto/crypto.dart' as hash_lib;
 import 'dart:convert';
 
+import 'identity_service.dart';
 import 'noise_handshake.dart';
 
 /// 암호화 서비스
@@ -21,16 +24,31 @@ class EncryptionService {
   final Map<String, SecretKey> _channelKeys = {};
   // Fix 3: store peer public keys for post-handshake verification
   final Map<String, Uint8List> _peerPublicKeys = {};
-  // Fix 5: mutex set to prevent concurrent processKeyExchange for same peer
-  final Set<String> _handshakeInProgress = {};
+
+  // Per-peer serialization of handshake work. Messages for the same peer are
+  // processed one at a time instead of being dropped while another is in
+  // flight; the queue depth is capped so a flood cannot pile up work.
+  final Map<String, Future<void>> _peerQueues = {};
+  final Map<String, int> _peerQueueDepth = {};
+  static const _maxQueuedHandshakeOps = 4;
 
   static const _handshakeTimeout = Duration(seconds: 30);
+  static const _message1Length = 32;
 
   /// 피어 공개키 등록
-  void registerPeer(String peerId, Uint8List publicKey) {
+  ///
+  /// The first static key registered for a peer ID is pinned until
+  /// [removeSession]. Returns false (and changes nothing) if [publicKey] is
+  /// malformed or differs from the pinned key: announces are self-signed, so
+  /// accepting a new key here would let anyone claiming the peer ID complete
+  /// a handshake as that peer.
+  bool registerPeer(String peerId, Uint8List publicKey) {
+    if (publicKey.length != 32) return false;
+    final pinned = _peerPublicKeys[peerId];
+    if (pinned != null) return _constantTimeEqual(pinned, publicKey);
     _sessions.putIfAbsent(peerId, () => _SessionState());
-    // Fix 3: persist the expected public key for post-handshake verification
-    _peerPublicKeys[peerId] = publicKey;
+    _peerPublicKeys[peerId] = Uint8List.fromList(publicKey);
+    return true;
   }
 
   /// 핸드셰이크 완료 여부
@@ -41,109 +59,146 @@ class EncryptionService {
   // -- Noise XX 핸드셰이크 --
 
   /// 핸드셰이크 시작 (Message 1 → e). 비동기.
-  Future<Uint8List?> initiateHandshake(String peerId) async {
-    // Fix 4: skip if a handshake is already in progress and not yet timed out
-    final existing = _sessions[peerId];
-    if (existing?.handshakeState != null && existing?.handshakeStartTime != null) {
-      final elapsed = DateTime.now().difference(existing!.handshakeStartTime!);
-      if (elapsed < const Duration(seconds: 15)) return null;
-    }
+  Future<Uint8List?> initiateHandshake(String peerId) {
+    return _serialized(peerId, () async {
+      // Fix 4: skip if a handshake is already in progress and not yet timed out
+      final existing = _sessions[peerId];
+      if (existing?.handshakeState != null &&
+          existing?.handshakeStartTime != null) {
+        final elapsed =
+            DateTime.now().difference(existing!.handshakeStartTime!);
+        if (elapsed < const Duration(seconds: 15)) return null;
+      }
 
-    final handshake = NoiseHandshakeState(role: NoiseRole.initiator);
-    await handshake.initialize();
-    _sessions[peerId] ??= _SessionState();
-    _sessions[peerId]!.handshakeState = handshake;
-    _sessions[peerId]!.handshakeStartTime = DateTime.now();
-    return handshake.writeMessage();
+      try {
+        final handshake = NoiseHandshakeState(role: NoiseRole.initiator);
+        await handshake.initialize();
+        final message1 = await handshake.writeMessage();
+        final session = _sessions.putIfAbsent(peerId, () => _SessionState());
+        session.handshakeState = handshake;
+        session.handshakeStartTime = DateTime.now();
+        return message1;
+      } catch (_) {
+        return null;
+      }
+    });
   }
 
   /// 수신된 핸드셰이크 메시지 처리. 응답 데이터 반환 (완료 시 null).
-  Future<Uint8List?> processKeyExchange(
-      Uint8List data, String fromPeerId) async {
-    // Fix 5: mutex — reject concurrent calls for the same peer
-    if (_handshakeInProgress.contains(fromPeerId)) return null;
-    _handshakeInProgress.add(fromPeerId);
-
-    try {
-      var session = _sessions[fromPeerId];
-
-      // 새 세션, registerPeer()가 빈 세션을 만든 경우, 또는
-      // 기존 완료 세션의 재핸드셰이크 (상대 기기 재시작 시) → 응답자로 초기화
-      if (session == null || session.handshakeState == null) {
-        final handshake = NoiseHandshakeState(role: NoiseRole.responder);
-        await handshake.initialize();
-        session ??= _SessionState();
-        session.handshakeState = handshake;
-        session.handshakeStartTime = DateTime.now();
-        _sessions[fromPeerId] = session;
-
-        await handshake.readMessage(data);
-        return handshake.writeMessage();
-      }
-
-      final handshake = session.handshakeState;
-      if (handshake == null) return null;
-
-      await handshake.readMessage(data);
-
-      if (!handshake.isComplete) {
-        session.lastActivity = DateTime.now();
-        final response = await handshake.writeMessage();
-
-        // 이니시에이터: msg3 작성 후 핸드셰이크가 완료될 수 있음
-        if (handshake.isComplete) {
-          final expectedKey = _peerPublicKeys[fromPeerId];
-          final remoteKey = handshake.remoteStaticPublicKey;
-          if (expectedKey != null && remoteKey != null) {
-            final remoteKeyBytes = Uint8List.fromList(remoteKey.bytes);
-            if (_constantTimeEqual(remoteKeyBytes, expectedKey)) {
-              final transport = await handshake.createTransportState();
-              session.transportState = transport;
-              session.isHandshakeComplete = true;
-              session.handshakeState = null;
-              session.handshakeStartTime = null;
-            }
-          }
-        }
-
-        return response;
-      } else {
-        // Fix 3: verify remote static public key matches registered peer key
-        final expectedKey = _peerPublicKeys[fromPeerId];
-        final remoteKey = handshake.remoteStaticPublicKey;
-        // Default-deny: reject if peer not pre-registered or key missing
-        if (expectedKey == null || remoteKey == null) {
-          session.handshakeState = null;
-          session.handshakeStartTime = null;
-          if (!session.isHandshakeComplete) {
-            _sessions.remove(fromPeerId);
-          }
-          return null;
-        }
-        final remoteKeyBytes = Uint8List.fromList(remoteKey.bytes);
-        if (remoteKeyBytes.length != expectedKey.length ||
-            !_constantTimeEqual(remoteKeyBytes, expectedKey)) {
-          // Key mismatch — tear down the session to prevent MITM
-          session.handshakeState = null;
-          session.handshakeStartTime = null;
-          if (!session.isHandshakeComplete) {
-            _sessions.remove(fromPeerId);
-          }
-          return null;
-        }
-
-        final transport = await handshake.createTransportState();
-        session.transportState = transport;
-        session.isHandshakeComplete = true;
-        session.handshakeState = null;
-        session.handshakeStartTime = null;
-        session.lastActivity = DateTime.now();
+  ///
+  /// Returns null when there is nothing to send: the handshake completed, the
+  /// message was rejected, or it was ignored. A rejected message never
+  /// disturbs an in-progress handshake or an established transport.
+  Future<Uint8List?> processKeyExchange(Uint8List data, String fromPeerId) {
+    return _serialized(fromPeerId, () async {
+      try {
+        return await _processKeyExchange(data, fromPeerId);
+      } catch (_) {
         return null;
       }
-    } finally {
-      // Fix 5: always release the mutex
-      _handshakeInProgress.remove(fromPeerId);
+    });
+  }
+
+  Future<Uint8List?> _processKeyExchange(Uint8List data, String peerId) async {
+    final session = _sessions[peerId];
+    final pending = session?.handshakeState;
+
+    if (session != null && pending != null) {
+      try {
+        await pending.readMessage(data);
+        return _advanceHandshake(peerId, session, pending);
+      } on NoiseHandshakeException {
+        // Not the message this handshake expects. It may be a fresh message 1
+        // (the initiator retried, or both sides initiated at once). The
+        // lower peer ID is the designated initiator, so an initiator only
+        // yields to a remote initiator when its own ID is the higher one.
+        if (pending.role == NoiseRole.initiator &&
+            IdentityService.instance.myPeerId.compareTo(peerId) < 0) {
+          return null;
+        }
+      }
     }
+
+    // New session, empty session from registerPeer(), or re-handshake of a
+    // completed session (peer restarted) → respond to message 1. The new
+    // handshake is only installed once message 1 has been read successfully.
+    //
+    // Message 1 never carries a payload in this protocol, so it is exactly
+    // one ephemeral key. Without this check a stray message 2 (which also
+    // starts with 32 key bytes) would be answered as a message 1, and two
+    // peers could keep answering each other's responses.
+    if (data.length != _message1Length) return null;
+    final handshake = NoiseHandshakeState(role: NoiseRole.responder);
+    await handshake.initialize();
+    await handshake.readMessage(data);
+    final message2 = await handshake.writeMessage();
+    final target = _sessions.putIfAbsent(peerId, () => _SessionState());
+    target.handshakeState = handshake;
+    target.handshakeStartTime = DateTime.now();
+    target.lastActivity = DateTime.now();
+    return message2;
+  }
+
+  /// Called after [handshake] successfully read message 2 (initiator) or
+  /// message 3 (responder). The remote static key is known at this point and
+  /// must match the registered key before anything else is sent or trusted.
+  Future<Uint8List?> _advanceHandshake(
+      String peerId, _SessionState session, NoiseHandshakeState handshake) async {
+    // Fix 3 / default-deny: reject unregistered peers and key mismatches
+    if (!_matchesRegisteredKey(peerId, handshake.remoteStaticPublicKey)) {
+      _abandonHandshake(peerId, session);
+      return null;
+    }
+
+    Uint8List? message3;
+    if (handshake.role == NoiseRole.initiator) {
+      message3 = await handshake.writeMessage();
+    }
+
+    session.transportState = await handshake.createTransportState();
+    session.isHandshakeComplete = true;
+    session.handshakeState = null;
+    session.handshakeStartTime = null;
+    session.lastActivity = DateTime.now();
+    return message3;
+  }
+
+  bool _matchesRegisteredKey(String peerId, SimplePublicKey? remoteKey) {
+    final expectedKey = _peerPublicKeys[peerId];
+    if (expectedKey == null || remoteKey == null) return false;
+    return _constantTimeEqual(Uint8List.fromList(remoteKey.bytes), expectedKey);
+  }
+
+  /// Drop the in-progress handshake; keep an established transport if any.
+  void _abandonHandshake(String peerId, _SessionState session) {
+    session.handshakeState = null;
+    session.handshakeStartTime = null;
+    if (!session.isHandshakeComplete && identical(_sessions[peerId], session)) {
+      _sessions.remove(peerId);
+    }
+  }
+
+  /// Runs [body] after all previously queued handshake work for [peerId].
+  /// Returns null without running [body] if the per-peer queue is full.
+  Future<T?> _serialized<T>(String peerId, Future<T?> Function() body) {
+    final depth = _peerQueueDepth[peerId] ?? 0;
+    if (depth >= _maxQueuedHandshakeOps) return Future.value(null);
+    _peerQueueDepth[peerId] = depth + 1;
+
+    final previous = _peerQueues[peerId] ?? Future<void>.value();
+    final done = Completer<void>();
+    _peerQueues[peerId] = done.future;
+
+    return previous.then((_) => body()).whenComplete(() {
+      done.complete();
+      final remaining = (_peerQueueDepth[peerId] ?? 1) - 1;
+      if (remaining <= 0) {
+        _peerQueueDepth.remove(peerId);
+        _peerQueues.remove(peerId);
+      } else {
+        _peerQueueDepth[peerId] = remaining;
+      }
+    });
   }
 
   /// Constant-time byte comparison to prevent timing attacks
@@ -179,19 +234,26 @@ class EncryptionService {
   Future<bool> deriveChannelKey(String password, String channelId) async {
     if (password.isEmpty) return false;
 
-    final pbkdf2 = Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
-      iterations: 100000,
-      bits: 256,
-    );
-
     final saltHash = hash_lib.sha256.convert(utf8.encode(channelId));
-    final derived = await pbkdf2.deriveKey(
-      secretKey: SecretKey(utf8.encode(password)),
-      nonce: saltHash.bytes,
-    );
+    final passwordBytes = utf8.encode(password);
+    final salt = saltHash.bytes;
 
-    _channelKeys[channelId] = derived;
+    // 100k PBKDF2 rounds in pure Dart take hundreds of ms; run them off the
+    // UI isolate so joining a protected channel does not freeze the app.
+    final keyBytes = await Isolate.run(() async {
+      final pbkdf2 = Pbkdf2(
+        macAlgorithm: Hmac.sha256(),
+        iterations: 100000,
+        bits: 256,
+      );
+      final derived = await pbkdf2.deriveKey(
+        secretKey: SecretKey(passwordBytes),
+        nonce: salt,
+      );
+      return derived.extractBytes();
+    });
+
+    _channelKeys[channelId] = SecretKey(keyBytes);
     return true;
   }
 
@@ -234,7 +296,8 @@ class EncryptionService {
   /// 모든 알려진 채널 키로 복호화 시도
   Future<({Uint8List plaintext, String channelId})?> decryptFromAnyChannel(
       Uint8List data) async {
-    for (final entry in _channelKeys.entries) {
+    // Snapshot: keys may be added or removed while a decrypt is awaited.
+    for (final entry in _channelKeys.entries.toList()) {
       final result = await decryptFromChannel(data, entry.key);
       if (result != null) {
         return (plaintext: result, channelId: entry.key);
@@ -248,6 +311,7 @@ class EncryptionService {
   /// 세션 제거
   void removeSession(String peerId) {
     _sessions.remove(peerId);
+    _peerPublicKeys.remove(peerId);
   }
 
   /// 채널 키 제거 (채널 나가기 시 호출)

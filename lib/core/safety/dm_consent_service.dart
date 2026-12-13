@@ -46,6 +46,12 @@ class DmConsentService {
 
   static const _storageKey = 'dm_consent_v1';
 
+  /// Pending requests are created by any incoming DM, whose sender ID comes
+  /// from the packet header. Cap them so a flood of senders cannot grow the
+  /// persisted map (rewritten in full on every change) without bound.
+  /// Accepted and declined entries are user decisions and are never evicted.
+  static const maxPendingRequests = 100;
+
   final Map<String, DmConsentEntry> _consents = {};
   final _controller = StreamController<Map<String, DmConsentEntry>>.broadcast();
 
@@ -91,6 +97,7 @@ class DmConsentService {
       }
       return;
     }
+    _evictOldestPendingIfFull();
     _consents[peerId] = DmConsentEntry(
       peerId: peerId,
       nickname: nickname,
@@ -122,6 +129,16 @@ class DmConsentService {
     );
     await _save();
     _controller.add(Map.unmodifiable(_consents));
+  }
+
+  void _evictOldestPendingIfFull() {
+    final pending = _consents.values
+        .where((e) => e.state == DmConsentState.pending)
+        .map((e) => e.peerId)
+        .toList(); // insertion order: oldest first
+    for (var i = 0; i <= pending.length - maxPendingRequests; i++) {
+      _consents.remove(pending[i]);
+    }
   }
 
   Future<void> _save() async {

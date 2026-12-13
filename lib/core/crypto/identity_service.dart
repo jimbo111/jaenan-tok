@@ -98,7 +98,10 @@ class IdentityService {
       // Fix 7: signal completion so any waiting callers can proceed
       _initCompleter!.complete();
     } catch (e, st) {
-      // Propagate the error to all waiting callers, then reset so a retry is possible
+      // Propagate the error to all waiting callers, then reset so a retry is possible.
+      // ignore() keeps the error from also being reported as unhandled when
+      // nobody else is waiting; this caller rethrows it below.
+      _initCompleter!.future.ignore();
       _initCompleter!.completeError(e, st);
       _initCompleter = null;
       rethrow;
@@ -138,7 +141,13 @@ class IdentityService {
       publicKey: SimplePublicKey(publicKey, type: KeyPairType.ed25519),
     );
 
-    return _ed25519.verify(data, signature: sig);
+    // Default-deny: a malformed key or signature must never surface as an
+    // exception in the packet path.
+    try {
+      return await _ed25519.verify(data, signature: sig);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// X25519 키 교환용 키 쌍 접근

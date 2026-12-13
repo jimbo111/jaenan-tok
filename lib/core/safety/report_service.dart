@@ -66,6 +66,10 @@ class ReportService {
 
   static const _storageKey = 'report_queue';
 
+  /// Reports are never uploaded (no server), so cap the local queue; the
+  /// whole list is rewritten to SharedPreferences on every report.
+  static const maxQueuedReports = 200;
+
   final List<ReportEntry> _queue = [];
   List<ReportEntry> get queue => List.unmodifiable(_queue);
   int get pendingCount => _queue.length;
@@ -103,6 +107,9 @@ class ReportService {
       note: note,
     );
     _queue.add(entry);
+    if (_queue.length > maxQueuedReports) {
+      _queue.removeRange(0, _queue.length - maxQueuedReports);
+    }
     await _save();
   }
 
