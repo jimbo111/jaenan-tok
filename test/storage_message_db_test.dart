@@ -54,6 +54,19 @@ void main() {
     expect(loaded.map((m) => m.timestamp.millisecondsSinceEpoch), [24, 26, 28]);
   });
 
+  test('messages left in sending by a killed app become failed', () async {
+    final store = await openFresh();
+    await store.saveMessages([
+      _msg(1, id: 'interrupted').copyWith(deliveryStatus: DeliveryStatus.sending),
+      _msg(2, id: 'sent').copyWith(deliveryStatus: DeliveryStatus.sent),
+    ]);
+    await MessageDb.failInterruptedSends(await store.database);
+
+    final loaded = await store.loadAllMessages();
+    expect(loaded.map((m) => m.deliveryStatus),
+        [DeliveryStatus.failed, DeliveryStatus.sent]);
+  });
+
   test('joined channels round trip with protection flag', () async {
     final store = await openFresh();
     await store.saveJoinedChannels({'lobby', '#open', '#locked'},

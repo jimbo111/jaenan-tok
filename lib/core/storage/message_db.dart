@@ -18,6 +18,10 @@ class MessageDb {
   @visibleForTesting
   MessageDb.forTesting(Database db) : _dbFuture = Future.value(db);
 
+  /// Replaces the shared instance (tests).
+  @visibleForTesting
+  static void debugSetInstance(MessageDb db) => _instance = db;
+
   /// Schema version. v2 adds idx_messages_timestamp and
   /// joined_channels.is_protected.
   static const int schemaVersion = 2;
@@ -42,7 +46,10 @@ class MessageDb {
         version: schemaVersion,
         onCreate: createSchema,
         onUpgrade: upgradeSchema,
-        onOpen: pruneOldMessages,
+        onOpen: (db) async {
+          await pruneOldMessages(db);
+          await failInterruptedSends(db);
+        },
       );
     } catch (_) {
       // Do not cache a failed open; let the next caller retry.
@@ -109,6 +116,19 @@ class MessageDb {
       'DELETE FROM messages WHERE id IN '
       '(SELECT id FROM messages ORDER BY timestamp DESC LIMIT -1 OFFSET ?)',
       [keep],
+    );
+  }
+
+  /// Marks messages still stored as sending as failed. Run when the
+  /// database is opened: nothing can be in flight then, so such a row means
+  /// the app was killed mid-send and would otherwise show as sending forever.
+  @visibleForTesting
+  static Future<void> failInterruptedSends(Database db) async {
+    await db.update(
+      'messages',
+      {'delivery_status': DeliveryStatus.failed.name},
+      where: 'delivery_status = ?',
+      whereArgs: [DeliveryStatus.sending.name],
     );
   }
 
