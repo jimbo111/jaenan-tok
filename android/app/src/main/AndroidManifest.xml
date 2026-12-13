@@ -59,6 +59,11 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
             </intent-filter>
         </receiver>
+        <!-- Small icon for the foreground service notification. The name is
+             looked up at runtime by foreground_task_service.dart. -->
+        <meta-data
+            android:name="com.jaenantok.jaenan_tok.notification_icon"
+            android:resource="@drawable/ic_notification" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -107,6 +107,9 @@ class ForegroundTaskService {
       await FlutterForegroundTask.updateService(
         notificationTitle: '재난톡',
         notificationText: notifText,
+        notificationIcon: const NotificationIcon(
+          metaDataName: 'com.jaenantok.jaenan_tok.notification_icon',
+        ),
       );
       return;
     }
@@ -115,6 +118,9 @@ class ForegroundTaskService {
       serviceId: 1001,
       notificationTitle: '재난톡',
       notificationText: notifText,
+      notificationIcon: const NotificationIcon(
+        metaDataName: 'com.jaenantok.jaenan_tok.notification_icon',
+      ),
       callback: _foregroundTaskCallback,
     );
   }
