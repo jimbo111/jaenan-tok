@@ -220,7 +220,7 @@ def write_gallery():
   section header p {{ margin: 2px 0 0; color: var(--muted); font-size: 13px; }}
   .row {{ display: flex; gap: 16px; overflow-x: auto; padding-bottom: 12px; }}
   figure {{ margin: 0; flex: 0 0 220px; }}
-  figure img {{ display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }}
+  figure img {{ display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid #CFC8C6; }}
   figcaption {{ display: grid; gap: 2px; margin-top: 8px; font-size: 13px; }}
   figcaption span {{ color: var(--muted); }}
   a {{ color: var(--red); }}

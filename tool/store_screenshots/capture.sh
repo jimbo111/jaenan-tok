@@ -6,17 +6,19 @@
 # simulator are left alone), and launches it once per scene and language on
 # each device class.
 #
+#   tool/store_screenshots/run.sh                # capture + compose, one command
 #   tool/store_screenshots/capture.sh            # build + capture everything
 #   SKIP_BUILD=1 tool/store_screenshots/capture.sh
 #   DEVICES="iphone-medium" LANGS="ko" SCENES="home" tool/store_screenshots/capture.sh
 #
 # The open-source tree does not ship ios/Runner.xcodeproj. The build runs in
-# a copy of the repo under build/ and borrows the Xcode project from
+# a copy of the repo under $TMPDIR and borrows the Xcode project from
 # $XCODEPROJ (default: ios/Runner.xcodeproj here, else ../jaenan_tok/ios/).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-WORK="${WORK:-$REPO/build/store_screenshots/app}"
+# Outside the repo, so the copy is not picked up by `flutter analyze`.
+WORK="${WORK:-${TMPDIR:-/tmp}/jaenantok-store-screenshots/app}"
 RAW="${RAW:-$REPO/docs/appstore/재난톡/screenshots/_raw}"
 BUNDLE_ID="com.jaenantok.storeshots"
 RUNTIME="${RUNTIME:-}"   # e.g. com.apple.CoreSimulator.SimRuntime.iOS-27-0; default: newest
