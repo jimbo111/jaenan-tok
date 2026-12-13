@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../models/message.dart';
@@ -35,134 +36,143 @@ class MessageBubble extends StatelessWidget {
 
     final colors = Theme.of(context).colorScheme;
 
-    return GestureDetector(
-      onLongPress: () {
-        HapticFeedback.mediumImpact();
-        _showMessageMenu(context);
+    // The menu is otherwise reachable only by a long press, which a screen
+    // reader user has no way to discover. The custom action lists it in the
+    // VoiceOver rotor and the TalkBack actions menu.
+    return Semantics(
+      customSemanticsActions: {
+        CustomSemanticsAction(label: l.messageOptionsAction): () =>
+            _showMessageMenu(context),
       },
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: JSpacing.md,
-          right: JSpacing.md,
-          top: showSender ? JSpacing.xs : JSpacing.xxs,
-          bottom: JSpacing.xs,
-        ),
-        child: Row(
-          mainAxisAlignment:
-              isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (!isMe) ...[
-              if (showSender)
-                Semantics(
-                  label: l.profileSemanticLabel(message.senderNickname),
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: JColors.avatarColor(message.senderId),
-                    child: Text(
-                      // First grapheme: [0] splits emoji surrogate pairs and
-                      // throws while laying out the text.
-                      message.senderNickname.isNotEmpty
-                          ? message.senderNickname.characters.first
-                          : '?',
-                      style: JTextStyle.bodyMedium.copyWith(
-                        color: colors.onPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                )
-              else
-                // 아바타 자리를 유지해 말풍선 정렬이 흔들리지 않도록 합니다.
-                const SizedBox(width: 32),
-              const SizedBox(width: JSpacing.sm),
-            ],
-            Flexible(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  // sizeOf: rebuild on size changes only, not on every
-                  // keyboard-inset frame for every visible bubble.
-                  maxWidth: MediaQuery.sizeOf(context).width * 0.75,
-                ),
-                child: Column(
-                  crossAxisAlignment:
-                      isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                children: [
-                  if (!isMe && showSender)
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        left: JSpacing.xs,
-                        bottom: JSpacing.xxs,
-                      ),
+      child: GestureDetector(
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          _showMessageMenu(context);
+        },
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: JSpacing.md,
+            right: JSpacing.md,
+            top: showSender ? JSpacing.xs : JSpacing.xxs,
+            bottom: JSpacing.xs,
+          ),
+          child: Row(
+            mainAxisAlignment:
+                isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (!isMe) ...[
+                if (showSender)
+                  Semantics(
+                    label: l.profileSemanticLabel(message.senderNickname),
+                    child: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: JColors.avatarColor(message.senderId),
                       child: Text(
-                        message.senderNickname,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: JTextStyle.caption.copyWith(
-                          color: colors.onSurface.withValues(alpha: 0.75),
-                          fontWeight: FontWeight.w500,
+                        // First grapheme: [0] splits emoji surrogate pairs and
+                        // throws while laying out the text.
+                        message.senderNickname.isNotEmpty
+                            ? message.senderNickname.characters.first
+                            : '?',
+                        style: JTextStyle.bodyMedium.copyWith(
+                          color: colors.onPrimary,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: JSpacing.lg,
-                      vertical: JSpacing.md,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isMe
-                          ? colors.primary
-                          : colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(JRadius.bubble),
-                        topRight: const Radius.circular(JRadius.bubble),
-                        bottomLeft: Radius.circular(
-                            isMe ? JRadius.bubble : JRadius.bubbleTail),
-                        bottomRight: Radius.circular(
-                            isMe ? JRadius.bubbleTail : JRadius.bubble),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          message.content,
-                          style: JTextStyle.bodyLarge.copyWith(
-                            color: isMe
-                                ? colors.onPrimary
-                                : colors.onSurface,
+                  )
+                else
+                  // 아바타 자리를 유지해 말풍선 정렬이 흔들리지 않도록 합니다.
+                  const SizedBox(width: 32),
+                const SizedBox(width: JSpacing.sm),
+              ],
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    // sizeOf: rebuild on size changes only, not on every
+                    // keyboard-inset frame for every visible bubble.
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.75,
+                  ),
+                  child: Column(
+                    crossAxisAlignment:
+                        isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                  children: [
+                    if (!isMe && showSender)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          left: JSpacing.xs,
+                          bottom: JSpacing.xxs,
+                        ),
+                        child: Text(
+                          message.senderNickname,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: JTextStyle.caption.copyWith(
+                            color: colors.onSurface.withValues(alpha: 0.75),
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(height: JSpacing.xxs),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _formatTime(message.timestamp),
-                              style: JTextStyle.micro.copyWith(
-                                color: isMe
-                                    ? colors.onPrimary.withValues(alpha: 0.8)
-                                    : colors.onSurface.withValues(alpha: 0.55),
-                              ),
-                            ),
-                            if (isMe) ...[
-                              const SizedBox(width: JSpacing.xs),
-                              _DeliveryIcon(
-                                status: message.deliveryStatus,
-                                onPrimary: true,
-                              ),
-                            ],
-                          ],
+                      ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: JSpacing.lg,
+                        vertical: JSpacing.md,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isMe
+                            ? colors.primary
+                            : colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(JRadius.bubble),
+                          topRight: const Radius.circular(JRadius.bubble),
+                          bottomLeft: Radius.circular(
+                              isMe ? JRadius.bubble : JRadius.bubbleTail),
+                          bottomRight: Radius.circular(
+                              isMe ? JRadius.bubbleTail : JRadius.bubble),
                         ),
-                      ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            message.content,
+                            style: JTextStyle.bodyLarge.copyWith(
+                              color: isMe
+                                  ? colors.onPrimary
+                                  : colors.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: JSpacing.xxs),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _formatTime(message.timestamp),
+                                style: JTextStyle.micro.copyWith(
+                                  color: isMe
+                                      ? colors.onPrimary.withValues(alpha: 0.8)
+                                      : colors.onSurface.withValues(alpha: 0.55),
+                                ),
+                              ),
+                              if (isMe) ...[
+                                const SizedBox(width: JSpacing.xs),
+                                _DeliveryIcon(
+                                  status: message.deliveryStatus,
+                                  onPrimary: true,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                ),
               ),
-              ),
-            ),
-            if (isMe) const SizedBox(width: JSpacing.sm),
-          ],
+              if (isMe) const SizedBox(width: JSpacing.sm),
+            ],
+          ),
         ),
       ),
     );

@@ -783,4 +783,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportFailed => 'Could not export data — please try again';
+
+  @override
+  String get messageOptionsAction => 'Open message options';
 }

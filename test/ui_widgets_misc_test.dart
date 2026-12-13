@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jaenan_tok/l10n/app_localizations.dart';
@@ -92,6 +93,36 @@ void main() {
       findsWidgets,
     );
     expect(find.bySemanticsLabel(RegExp('매우 강함')), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('MessageBubble menu can be opened by a screen reader action',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(Scaffold(
+      body: MessageBubble(
+        isMe: false,
+        message: MeshMessage(
+          channelId: 'lobby',
+          senderId: 'abcd1234',
+          senderNickname: 'Kim',
+          content: 'hello',
+        ),
+      ),
+    )));
+    final en = AppLocalizations.of(tester.element(find.byType(MessageBubble)))!;
+    final action = CustomSemanticsAction(label: en.messageOptionsAction);
+    final node = tester.getSemantics(find.text('hello'));
+    expect(node.getSemanticsData().customSemanticsActionIds,
+        contains(CustomSemanticsAction.getIdentifier(action)));
+
+    node.owner!.performAction(
+      node.id,
+      SemanticsAction.customAction,
+      CustomSemanticsAction.getIdentifier(action),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(en.copyOption), findsOneWidget);
     handle.dispose();
   });
 

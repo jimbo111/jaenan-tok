@@ -759,4 +759,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exportFailed => '无法导出数据——请稍后重试';
+
+  @override
+  String get messageOptionsAction => '打开消息选项';
 }

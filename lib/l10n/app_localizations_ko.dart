@@ -764,4 +764,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get exportFailed => '데이터를 내보내지 못했습니다 — 잠시 후 다시 시도해 주세요';
+
+  @override
+  String get messageOptionsAction => '메시지 옵션 열기';
 }

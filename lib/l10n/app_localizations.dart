@@ -1529,6 +1529,12 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'데이터를 내보내지 못했습니다 — 잠시 후 다시 시도해 주세요'**
   String get exportFailed;
+
+  /// No description provided for @messageOptionsAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지 옵션 열기'**
+  String get messageOptionsAction;
 }
 
 class _AppLocalizationsDelegate

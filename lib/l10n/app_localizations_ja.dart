@@ -763,4 +763,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get exportFailed => 'データをエクスポートできませんでした — しばらくしてから再試行してください';
+
+  @override
+  String get messageOptionsAction => 'メッセージオプションを開く';
 }
