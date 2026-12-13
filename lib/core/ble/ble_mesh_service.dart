@@ -752,6 +752,13 @@ class BleMeshService {
       _log('announce for ${peerId.substring(0, peerId.length.clamp(0, 8))} with a different key — dropped');
       return false;
     }
+    // The static (Noise) key is pinned by the crypto layer the same way.
+    // Check it before anything is updated, so the key shown on the peer and
+    // the key the handshake is checked against cannot drift apart.
+    if (!_encryption.registerPeer(peerId, announce.publicKey)) {
+      _log('announce for ${peerId.substring(0, peerId.length.clamp(0, 8))} with a different static key — dropped');
+      return false;
+    }
     if (!_claimVerified(packet)) return false;
 
     // Bind the peer ID to the link it arrived on only for the neighbor's own
@@ -897,8 +904,6 @@ class BleMeshService {
     _activePeers[peerId] = peer;
     _peerLastSeen[peerId] = DateTime.now();
     _peerDisconnectedAt.remove(peerId);
-
-    _encryption.registerPeer(peerId, publicKey);
 
     // Noise XX handshake initiation (for DM encryption) — only one side
     // initiates, determined by lexicographic peer ID comparison.

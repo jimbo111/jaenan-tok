@@ -58,13 +58,14 @@ class _RemotePeer {
     return packet.withSignature(Uint8List.fromList(sig.bytes));
   }
 
-  MeshPacket announce({String nickname = 'remote', Uint8List? signingKey}) {
+  MeshPacket announce(
+      {String nickname = 'remote', Uint8List? signingKey, Uint8List? staticKey}) {
     return MeshPacket(
       type: MessageType.announce,
       senderId: idBytes,
       payload: PayloadCodec.encodeAnnounce(
         nickname: nickname,
-        publicKey: Uint8List(32),
+        publicKey: staticKey ?? Uint8List(32),
         signingPublicKey: signingKey ?? signingPublicKey,
       ),
     );
@@ -132,6 +133,21 @@ void main() {
       final tracked = service.activePeers[peer.id]!;
       expect(tracked.signingPublicKey, peer.signingPublicKey);
       expect(tracked.nickname, 'remote');
+    });
+
+    test('announce that changes the pinned static key is rejected', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      // Correct signing key, different X25519 static key.
+      final changed = Uint8List(32)..[0] = 1;
+      await service.debugProcessPacket(await peer
+          .sign(peer.announce(nickname: 'renamed', staticKey: changed)));
+
+      final tracked = service.activePeers[peer.id]!;
+      expect(tracked.publicKey, Uint8List(32));
+      expect(tracked.nickname, 'remote');
+      expect(delegate.connected, hasLength(1));
     });
 
     test('our own announce looped back by a relay is ignored', () async {
