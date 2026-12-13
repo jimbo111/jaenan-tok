@@ -11,6 +11,18 @@ import 'package:jaenan_tok/models/peer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+/// A store whose reads fail until [failing] is cleared.
+class _FlakyDb extends MessageDb {
+  _FlakyDb(super.db) : super.forTesting();
+
+  bool failing = true;
+
+  @override
+  Future<List<MeshMessage>> loadAllMessages({int limit = 1000}) => failing
+      ? Future.error(StateError('disk error'))
+      : super.loadAllMessages(limit: limit);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
@@ -26,7 +38,7 @@ void main() {
   // MeshManager is a process-wide singleton and restores only once, so the
   // tests run in order against one manager.
   final manager = MeshManager.instance;
-  late MessageDb store;
+  late _FlakyDb store;
 
   /// Lets the manager's fire-and-forget writes reach the database.
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
@@ -34,11 +46,26 @@ void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await IdentityService.instance.initialize();
-    store = MessageDb.forTesting(await openDb());
+    store = _FlakyDb(await openDb());
     MessageDb.debugSetInstance(store);
     await store.saveJoinedChannels({'lobby', '#open', '#locked'},
         protectedChannels: {'#locked'});
+  });
+
+  test('a failed restore is retried and does not wipe the saved channels',
+      () async {
+    await expectLater(manager.restoreSavedState(), throwsStateError);
+
+    // Channel changes before a successful restore must not overwrite what
+    // is still only on disk.
+    expect(await manager.joinChannel('#early'), isTrue);
+    await settle();
+    expect((await store.loadJoinedChannels()).keys,
+        containsAll(['#open', '#locked']));
+
+    store.failing = false;
     await manager.restoreSavedState();
+    expect(manager.joinedChannels, containsAll(['#open', '#early']));
   });
 
   test('a restored protected channel is offered as discovered, not joined',

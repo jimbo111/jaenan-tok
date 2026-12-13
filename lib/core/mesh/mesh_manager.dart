@@ -146,13 +146,21 @@ class MeshManager implements BleMeshDelegate {
     });
   }
 
-  /// Loads saved messages and channels. Runs once per process.
+  /// Loads saved messages and channels. Applied once per process.
+  ///
+  /// Both reads finish before anything is applied and before the flag is
+  /// set. A read that throws therefore leaves the manager untouched and the
+  /// next start() (Retry) tries again, and a second call that overlapped the
+  /// first finds the flag set and applies nothing twice.
   @visibleForTesting
   Future<void> restoreSavedState() async {
     if (_restoredFromDb) return;
-    _restoredFromDb = true;
-    // 저장된 메시지 복원 (차단된 피어 메시지 제외)
     final savedMessages = await _db.loadAllMessages();
+    final savedChannels = await _db.loadJoinedChannels();
+    if (_restoredFromDb) return;
+    _restoredFromDb = true;
+
+    // 저장된 메시지 복원 (차단된 피어 메시지 제외)
     if (savedMessages.isNotEmpty) {
       final block = BlockService.instance;
       _messages.insertAll(
@@ -161,7 +169,6 @@ class MeshManager implements BleMeshDelegate {
       _emitMessages();
     }
 
-    final savedChannels = await _db.loadJoinedChannels();
     if (savedChannels.isNotEmpty) {
       savedChannels.forEach((channelId, isProtected) {
         if (isProtected) {
@@ -392,6 +399,9 @@ class MeshManager implements BleMeshDelegate {
     _currentChannel = MeshConstants.defaultChannel;
     _emitChannels();
     _currentChannelController.add(_currentChannel);
+    // Nothing on disk is worth restoring after this; let the write through
+    // even if the restore never succeeded.
+    _restoredFromDb = true;
     _persistChannels();
 
     _encryption.clearSessions();
@@ -570,9 +580,16 @@ class MeshManager implements BleMeshDelegate {
 
   /// Saved protected channels that still wait for their password stay in
   /// storage, flagged protected, so the next start offers them again.
-  void _persistChannels() => _persist(_db.saveJoinedChannels(
-      {..._joinedChannels, ..._lockedChannels},
-      protectedChannels: {..._protectedChannels, ..._lockedChannels}));
+  ///
+  /// Nothing is written until the saved channels have been restored: the
+  /// write replaces the whole table, so writing earlier would erase channels
+  /// that are still only on disk.
+  void _persistChannels() {
+    if (!_restoredFromDb) return;
+    _persist(_db.saveJoinedChannels(
+        {..._joinedChannels, ..._lockedChannels},
+        protectedChannels: {..._protectedChannels, ..._lockedChannels}));
+  }
 
   /// Runs a database write in the background. A failed write (disk full,
   /// database closed) is logged; the in-memory state stays the source of
