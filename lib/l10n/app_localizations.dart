@@ -1517,6 +1517,18 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'{nickname}님이 나갔습니다'**
   String peerLeft(String nickname);
+
+  /// No description provided for @reportFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'신고를 저장하지 못했습니다 — 잠시 후 다시 시도해 주세요'**
+  String get reportFailed;
+
+  /// No description provided for @exportFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'데이터를 내보내지 못했습니다 — 잠시 후 다시 시도해 주세요'**
+  String get exportFailed;
 }
 
 class _AppLocalizationsDelegate

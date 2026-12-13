@@ -353,5 +353,7 @@
   "reportTypeIllegal": "違法コンテンツ",
   "reportTypeOther": "その他",
   "peerJoined": "{nickname}さんが参加しました",
-  "peerLeft": "{nickname}さんが退出しました"
+  "peerLeft": "{nickname}さんが退出しました",
+  "reportFailed": "通報を保存できませんでした — しばらくしてから再試行してください",
+  "exportFailed": "データをエクスポートできませんでした — しばらくしてから再試行してください"
 }

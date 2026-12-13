@@ -19,13 +19,23 @@ class ReportDialog {
 
     if (result == null) return false;
 
-    await ReportService.instance.report(
-      messageId: message.id,
-      senderId: message.senderId,
-      senderNickname: message.senderNickname,
-      content: message.content,
-      type: result,
-    );
+    try {
+      await ReportService.instance.report(
+        messageId: message.id,
+        senderId: message.senderId,
+        senderNickname: message.senderNickname,
+        content: message.content,
+        type: result,
+      );
+    } catch (_) {
+      // The queue could not be written to storage. Say so here; callers
+      // only announce success.
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(AppLocalizations.of(context)!.reportFailed)));
+      }
+      return false;
+    }
 
     return true;
   }

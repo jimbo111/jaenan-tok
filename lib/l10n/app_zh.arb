@@ -353,5 +353,7 @@
   "reportTypeIllegal": "违法内容",
   "reportTypeOther": "其他",
   "peerJoined": "{nickname} 已加入",
-  "peerLeft": "{nickname} 已离开"
+  "peerLeft": "{nickname} 已离开",
+  "reportFailed": "无法保存举报——请稍后重试",
+  "exportFailed": "无法导出数据——请稍后重试"
 }

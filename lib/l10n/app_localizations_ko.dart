@@ -758,4 +758,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String peerLeft(String nickname) {
     return '$nickname님이 나갔습니다';
   }
+
+  @override
+  String get reportFailed => '신고를 저장하지 못했습니다 — 잠시 후 다시 시도해 주세요';
+
+  @override
+  String get exportFailed => '데이터를 내보내지 못했습니다 — 잠시 후 다시 시도해 주세요';
 }

@@ -381,5 +381,7 @@
     "placeholders": {
       "nickname": { "type": "String" }
     }
-  }
+  },
+  "reportFailed": "신고를 저장하지 못했습니다 — 잠시 후 다시 시도해 주세요",
+  "exportFailed": "데이터를 내보내지 못했습니다 — 잠시 후 다시 시도해 주세요"
 }

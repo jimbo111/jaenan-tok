@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../core/ble/ble_mesh_service.dart';
 import '../l10n/app_localizations.dart';
+import '../models/message.dart';
 import '../providers/locale_provider.dart';
 import '../core/crypto/identity_service.dart';
 import '../core/mesh/mesh_manager.dart';
@@ -142,7 +143,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _exportData() async {
     final l = AppLocalizations.of(context)!;
-    final messages = await MessageDb.instance.loadAllMessages(limit: 10000);
+    final List<MeshMessage> messages;
+    try {
+      messages = await MessageDb.instance.loadAllMessages(limit: 10000);
+    } catch (_) {
+      _showSnackBar(l.exportFailed);
+      return;
+    }
     if (messages.isEmpty) {
       _showSnackBar(l.noDataToExport);
       return;

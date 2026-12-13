@@ -353,5 +353,7 @@
   "reportTypeIllegal": "Illegal Content",
   "reportTypeOther": "Other",
   "peerJoined": "{nickname} joined",
-  "peerLeft": "{nickname} left"
+  "peerLeft": "{nickname} left",
+  "reportFailed": "Could not save the report — please try again",
+  "exportFailed": "Could not export data — please try again"
 }

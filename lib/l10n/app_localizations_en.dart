@@ -777,4 +777,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String peerLeft(String nickname) {
     return '$nickname left';
   }
+
+  @override
+  String get reportFailed => 'Could not save the report — please try again';
+
+  @override
+  String get exportFailed => 'Could not export data — please try again';
 }

@@ -753,4 +753,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String peerLeft(String nickname) {
     return '$nickname 已离开';
   }
+
+  @override
+  String get reportFailed => '无法保存举报——请稍后重试';
+
+  @override
+  String get exportFailed => '无法导出数据——请稍后重试';
 }

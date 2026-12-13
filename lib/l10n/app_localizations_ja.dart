@@ -757,4 +757,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String peerLeft(String nickname) {
     return '$nicknameさんが退出しました';
   }
+
+  @override
+  String get reportFailed => '通報を保存できませんでした — しばらくしてから再試行してください';
+
+  @override
+  String get exportFailed => 'データをエクスポートできませんでした — しばらくしてから再試行してください';
 }
