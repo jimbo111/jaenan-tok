@@ -1,0 +1,368 @@
+import 'dart:typed_data';
+
+import 'package:convert/convert.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jaenan_tok/core/ble/ble_mesh_service.dart';
+import 'package:jaenan_tok/core/crypto/identity_service.dart';
+import 'package:jaenan_tok/core/protocol/message_type.dart';
+import 'package:jaenan_tok/core/protocol/packet.dart';
+import 'package:jaenan_tok/core/protocol/payload_codec.dart';
+import 'package:jaenan_tok/models/bluetooth_state.dart';
+import 'package:jaenan_tok/models/channel.dart';
+import 'package:jaenan_tok/models/message.dart';
+import 'package:jaenan_tok/models/peer.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _RecordingDelegate implements BleMeshDelegate {
+  final List<MeshMessage> messages = [];
+  final List<MeshPeer> connected = [];
+  final List<String> disconnected = [];
+
+  @override
+  void onMessageReceived(MeshMessage message) => messages.add(message);
+  @override
+  void onPeerConnected(MeshPeer peer) => connected.add(peer);
+  @override
+  void onPeerDisconnected(String peerId) => disconnected.add(peerId);
+  @override
+  void onPeerListUpdated(List<MeshPeer> peers) {}
+  @override
+  void onChannelAnnounced(MeshChannel channel) {}
+  @override
+  void onBluetoothStateChanged(BleMeshBluetoothState state) {}
+}
+
+/// A remote peer with its own Ed25519 identity.
+class _RemotePeer {
+  _RemotePeer(this.idBytes, this.keyPair, this.signingPublicKey);
+
+  final Uint8List idBytes;
+  final SimpleKeyPair keyPair;
+  final Uint8List signingPublicKey;
+
+  String get id => hex.encode(idBytes);
+
+  static Future<_RemotePeer> create(List<int> id) async {
+    final keyPair = await Ed25519().newKeyPair();
+    final publicKey = await keyPair.extractPublicKey();
+    return _RemotePeer(
+      Uint8List.fromList(id),
+      keyPair,
+      Uint8List.fromList(publicKey.bytes),
+    );
+  }
+
+  Future<MeshPacket> sign(MeshPacket packet) async {
+    final sig = await Ed25519().sign(packet.dataToSign, keyPair: keyPair);
+    return packet.withSignature(Uint8List.fromList(sig.bytes));
+  }
+
+  MeshPacket announce({String nickname = 'remote', Uint8List? signingKey}) {
+    return MeshPacket(
+      type: MessageType.announce,
+      senderId: idBytes,
+      payload: PayloadCodec.encodeAnnounce(
+        nickname: nickname,
+        publicKey: Uint8List(32),
+        signingPublicKey: signingKey ?? signingPublicKey,
+      ),
+    );
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final service = BleMeshService.instance;
+  late _RecordingDelegate delegate;
+  var nextId = 1;
+
+  Future<_RemotePeer> newPeer() =>
+      _RemotePeer.create([0xA0, 0, 0, 0, 0, 0, 0, nextId++]);
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await IdentityService.instance.initialize();
+  });
+
+  setUp(() {
+    delegate = _RecordingDelegate();
+    service.delegate = delegate;
+  });
+
+  group('announce', () {
+    test('signed announce registers the peer', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      expect(delegate.connected.map((p) => p.id), [peer.id]);
+      expect(service.activePeers[peer.id]?.signingPublicKey,
+          peer.signingPublicKey);
+    });
+
+    test('unsigned announce is rejected', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(peer.announce());
+
+      expect(delegate.connected, isEmpty);
+      expect(service.activePeers.containsKey(peer.id), isFalse);
+    });
+
+    test('announce signed by a key other than the one it carries is rejected',
+        () async {
+      final peer = await newPeer();
+      final other = await newPeer();
+      final forged = await other.sign(peer.announce());
+      await service.debugProcessPacket(forged);
+
+      expect(service.activePeers.containsKey(peer.id), isFalse);
+    });
+
+    test('a known peer ID cannot be re-announced with a different key',
+        () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      // Same peer ID, attacker's own key pair, correctly self-signed.
+      final attacker = await _RemotePeer.create(peer.idBytes);
+      await service.debugProcessPacket(
+          await attacker.sign(attacker.announce(nickname: 'evil')));
+
+      final tracked = service.activePeers[peer.id]!;
+      expect(tracked.signingPublicKey, peer.signingPublicKey);
+      expect(tracked.nickname, 'remote');
+    });
+
+    test('our own announce looped back by a relay is ignored', () async {
+      final identity = IdentityService.instance;
+      final packet = MeshPacket(
+        type: MessageType.announce,
+        senderId: identity.myPeerIdBytes,
+        payload: PayloadCodec.encodeAnnounce(
+          nickname: identity.myNickname,
+          publicKey: identity.staticPublicKey,
+          signingPublicKey: identity.signingPublicKey,
+        ),
+      );
+      final signed =
+          packet.withSignature(await identity.sign(packet.dataToSign));
+      await service.debugProcessPacket(signed, viaLink: 'somelink');
+
+      expect(delegate.connected, isEmpty);
+      expect(service.activePeers.containsKey(identity.myPeerId), isFalse);
+    });
+  });
+
+  group('message', () {
+    test('signed channel message from a known peer is delivered once',
+        () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      final packet = await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('hello', 'lobby'),
+      ));
+      // Same packet on both paths (Central notify + Peripheral write).
+      await Future.wait([
+        service.debugProcessPacket(packet, viaLink: peer.id),
+        service.debugProcessPacket(packet),
+      ]);
+
+      expect(delegate.messages.map((m) => m.content), ['hello']);
+      expect(delegate.messages.single.senderId, peer.id);
+    });
+
+    test('message with a bad signature from a known peer is dropped',
+        () async {
+      final peer = await newPeer();
+      final other = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      final forged = await other.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('forged', 'lobby'),
+      ));
+      await service.debugProcessPacket(forged);
+
+      expect(delegate.messages, isEmpty);
+    });
+
+    test('DM-addressed packet is never accepted as plaintext', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      final identity = IdentityService.instance;
+      final packet = await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        recipientId: identity.myPeerIdBytes,
+        payload: PayloadCodec.encodeTextMessage(
+            'plaintext dm', '@${identity.myPeerId}'),
+      ));
+      await service.debugProcessPacket(packet);
+
+      expect(delegate.messages, isEmpty);
+    });
+
+    test('DM addressed to another peer is not delivered', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      final packet = await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        recipientId: Uint8List.fromList([9, 9, 9, 9, 9, 9, 9, 9]),
+        payload: PayloadCodec.encodeTextMessage('not for us', 'lobby'),
+      ));
+      await service.debugProcessPacket(packet);
+
+      expect(delegate.messages, isEmpty);
+    });
+  });
+
+  group('unknown-key senders', () {
+    MeshPacket text(_RemotePeer peer, String body, {int? timestamp}) =>
+        MeshPacket(
+          type: MessageType.message,
+          senderId: peer.idBytes,
+          timestamp: timestamp,
+          payload: PayloadCodec.encodeTextMessage(body, 'lobby'),
+        );
+
+    test('message is held, then delivered once the announce verifies it',
+        () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(text(peer, 'early')));
+      expect(delegate.messages, isEmpty);
+
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      expect(delegate.messages.map((m) => m.content), ['early']);
+    });
+
+    test('forged message under a never-announced ID is never delivered',
+        () async {
+      final victim = await newPeer();
+      final attacker = await newPeer();
+      // Signed with the attacker's key but claiming the victim's ID.
+      await service
+          .debugProcessPacket(await attacker.sign(text(victim, 'forged')));
+      expect(delegate.messages, isEmpty);
+
+      await service.debugProcessPacket(await victim.sign(victim.announce()));
+      expect(delegate.messages, isEmpty);
+    });
+  });
+
+  group('replay and dedup', () {
+    test('message older than the dedup expiry or from the future is dropped',
+        () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      final now = DateTime.now().millisecondsSinceEpoch;
+
+      for (final ts in [now - 2 * 3600 * 1000, now + 10 * 60 * 1000]) {
+        await service.debugProcessPacket(await peer.sign(MeshPacket(
+          type: MessageType.message,
+          senderId: peer.idBytes,
+          timestamp: ts,
+          payload: PayloadCodec.encodeTextMessage('replayed', 'lobby'),
+        )));
+      }
+      expect(delegate.messages, isEmpty);
+    });
+
+    test('a copy with a bad signature does not block the genuine packet',
+        () async {
+      final peer = await newPeer();
+      final other = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      final packet = MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('genuine', 'lobby'),
+      );
+      // Same id (the id does not cover the signature), wrong signature.
+      await service.debugProcessPacket(await other.sign(packet));
+      expect(delegate.messages, isEmpty);
+
+      await service.debugProcessPacket(await peer.sign(packet));
+      expect(delegate.messages.map((m) => m.content), ['genuine']);
+    });
+
+    test('plaintext broadcast carrying a DM channel ID is dropped', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      await service.debugProcessPacket(await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage(
+            'fake dm', '@${IdentityService.instance.myPeerId}'),
+      )));
+      expect(delegate.messages, isEmpty);
+    });
+  });
+
+  group('untrusted input', () {
+    test('leave from an unknown sender is ignored', () async {
+      final stranger = await newPeer();
+      final packet = await stranger.sign(MeshPacket(
+        type: MessageType.leave,
+        senderId: stranger.idBytes,
+        payload: Uint8List(0),
+      ));
+      await service.debugProcessPacket(packet);
+
+      expect(delegate.disconnected, isEmpty);
+    });
+
+    test('key exchange for another recipient or with garbage does not throw',
+        () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      final identity = IdentityService.instance;
+
+      final forSomeoneElse = MeshPacket(
+        type: MessageType.keyExchange,
+        senderId: peer.idBytes,
+        recipientId: Uint8List.fromList([9, 9, 9, 9, 9, 9, 9, 9]),
+        payload: Uint8List.fromList(List.filled(32, 7)),
+      );
+      final garbageForUs = MeshPacket(
+        type: MessageType.keyExchange,
+        senderId: peer.idBytes,
+        recipientId: identity.myPeerIdBytes,
+        payload: Uint8List.fromList([1, 2, 3]),
+      );
+      final noRecipient = MeshPacket(
+        type: MessageType.keyExchange,
+        senderId: peer.idBytes,
+        payload: Uint8List(0),
+      );
+
+      await service.debugProcessPacket(forSomeoneElse);
+      await service.debugProcessPacket(garbageForUs);
+      await service.debugProcessPacket(noRecipient);
+
+      expect(service.hasDmSession(peer.id), isFalse);
+    });
+  });
+
+  group('connect backoff', () {
+    test('follows 2s, 5s, 10s, 30s and then stays at 60s', () {
+      expect(
+        [for (var i = 0; i < 7; i++) BleMeshService.connectBackoffSeconds(i)],
+        [2, 5, 10, 30, 60, 60, 60],
+      );
+    });
+
+    test('negative attempt is clamped to the first delay', () {
+      expect(BleMeshService.connectBackoffSeconds(-1), 2);
+    });
+  });
+}

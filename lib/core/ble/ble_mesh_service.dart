@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:developer' as dev;
+import 'dart:io' show Platform;
 import 'dart:math';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:convert/convert.dart';
 
@@ -73,6 +75,27 @@ class BleMeshService {
   /// FIX 2: 재연결 타이머 맵 (stop() 시 일괄 취소용)
   final Map<String, Timer> _reconnectTimers = {};
 
+  /// Full peer ID -> link key (advertised name) of the direct GATT link.
+  /// The advertised local name can be a truncated prefix of the peer ID
+  /// (advertising payload limit), so the link maps are keyed by the name and
+  /// this map resolves a peer ID to its link.
+  final Map<String, String> _peerLinkKeys = {};
+
+  /// Consecutive failed connect attempts per link key, and the earliest time
+  /// the scan path may try that link again.
+  final Map<String, int> _connectFailures = {};
+  final Map<String, DateTime> _connectRetryAt = {};
+
+  DateTime? _scanStartedAt;
+
+  /// Signed packets from senders whose signing key is not known yet, held
+  /// until that sender's announce arrives (then verified and delivered) or
+  /// they age out. Bounded: oldest entries are dropped first.
+  final List<({MeshPacket packet, String senderId, DateTime receivedAt})>
+      _unverifiedHold = [];
+  static const int maxUnverifiedHold = 32;
+  static const int _unverifiedHoldSeconds = 120;
+
   StreamSubscription? _scanSubscription;
   StreamSubscription? _adapterStateSubscription;
   Timer? _cleanupTimer;
@@ -92,7 +115,13 @@ class BleMeshService {
 
     _cleanupTimer = Timer.periodic(
       Duration(seconds: MeshConstants.cleanupIntervalSeconds),
-      (_) => _cleanupStaleConnections(),
+      (_) {
+        try {
+          _cleanupStaleConnections();
+        } catch (e) {
+          _log('cleanup failed: $e');
+        }
+      },
     );
 
     // Peripheral 초기화 (광고는 BLE powered on 이벤트에서 시작)
@@ -124,6 +153,13 @@ class BleMeshService {
   /// BLE 스캔 재시작 (포그라운드 복귀 시)
   Future<void> restartScanning() async {
     if (!_isRunning) { _log('restartScanning() skipped — not running'); return; }
+    // With the adapter off there is nothing to restart, and asking the
+    // platform to advertise makes Android pop its "turn on Bluetooth" dialog
+    // on every resume. The adapter-on handler restarts both.
+    if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
+      _log('restartScanning() skipped — adapter not on');
+      return;
+    }
     _log('restartScanning() — force restart scan + advertising');
     await _forceRestartScanning();
     try {
@@ -138,9 +174,18 @@ class BleMeshService {
     if (!_isRunning) return;
     _isRunning = false;
     _isScanning = false;
+    _scanStartedAt = null;
 
     _cleanupTimer?.cancel();
     _cleanupTimer = null;
+
+    // FIX 5: 대기 중인 재연결 타이머 취소 및 연결 진행 중 상태 초기화
+    for (final t in _reconnectTimers.values) {
+      t.cancel();
+    }
+    _reconnectTimers.clear();
+    _connectFailures.clear();
+    _connectRetryAt.clear();
 
     await _scanSubscription?.cancel();
     _scanSubscription = null;
@@ -148,26 +193,37 @@ class BleMeshService {
     await _adapterStateSubscription?.cancel();
     _adapterStateSubscription = null;
 
-    await FlutterBluePlus.stopScan();
-    await _peripheral.stopAdvertising();
-
-    // FIX 5: 대기 중인 재연결 타이머 취소 및 연결 진행 중 상태 초기화
-    _reconnectTimers.forEach((_, t) => t.cancel());
-    _reconnectTimers.clear();
-    _connectingPeers.clear();
-
-    for (final subs in _deviceSubscriptions.values) {
-      for (final sub in subs) {
-        await sub.cancel();
-      }
+    // Each step is isolated: a platform error (e.g. adapter already off) must
+    // not leave the remaining links and subscriptions alive.
+    try {
+      await FlutterBluePlus.stopScan();
+    } catch (e) {
+      _log('stopScan failed: $e');
     }
+    try {
+      await _peripheral.stopAdvertising();
+    } catch (e) {
+      _log('stopAdvertising failed: $e');
+    }
+
+    final subs = _deviceSubscriptions.values.expand((s) => s).toList();
     _deviceSubscriptions.clear();
-
-    for (final device in _connectedDevices.values) {
-      await device.disconnect();
+    for (final sub in subs) {
+      await sub.cancel();
     }
+
+    final devices = _connectedDevices.values.toSet();
     _connectedDevices.clear();
     _deviceCharacteristics.clear();
+    _peerLinkKeys.clear();
+    _unverifiedHold.clear();
+    for (final device in devices) {
+      try {
+        await device.disconnect();
+      } catch (e) {
+        _log('disconnect failed: $e');
+      }
+    }
   }
 
   /// DM 세션(Noise XX 핸드셰이크) 완료 여부 — UI에서 사전 전송 가능 여부 확인용
@@ -209,10 +265,9 @@ class BleMeshService {
       payload: encryptedPayload,
     );
 
-    await _broadcast(packet);
-    // 연결된 피어가 없으면 전송 실패 (메시지가 아무에게도 전달되지 않음)
-    return _deviceCharacteristics.isNotEmpty ||
-        _peripheral.subscribedDevices.isNotEmpty;
+    // 어떤 링크로도 나가지 못했으면 전송 실패 (연결 없음, 또는 MTU 초과 등으로
+    // 모든 write 가 거부된 경우)
+    return _broadcast(packet);
   }
 
   /// 채널 알림 브로드캐스트
@@ -232,6 +287,7 @@ class BleMeshService {
 
   /// 존재 알림 브로드캐스트
   Future<void> announcePresence() async {
+    if (!hasAnyConnectedPeer) return; // nobody to hear it — skip the signing work
     _log('announcePresence — central: ${_deviceCharacteristics.length}, peripheral subs: ${_peripheral.subscribedDevices.length}');
     final identity = IdentityService.instance;
     final payload = PayloadCodec.encodeAnnounce(
@@ -254,6 +310,7 @@ class BleMeshService {
   bool _isScanning = false;
 
   Future<void> _startScanning() async {
+    if (!_isRunning) return;
     if (_isScanning) { _log('_startScanning() skipped — already scanning'); return; }
 
     final serviceGuid = Guid(MeshConstants.serviceUuid);
@@ -264,6 +321,10 @@ class BleMeshService {
         for (final result in results) {
           _handleDiscoveredDevice(result);
         }
+      }, onError: (Object e) {
+        // The plugin stops the scan itself when the platform reports a scan
+        // failure; the next heartbeat notices and restarts it.
+        _log('scan error: $e');
       });
     }
 
@@ -273,6 +334,7 @@ class BleMeshService {
 
     try {
       _isScanning = true;
+      _scanStartedAt = DateTime.now();
       _log('startScan (mode: ${_connectedDevices.isEmpty ? "lowLatency" : "lowPower"})');
       await FlutterBluePlus.startScan(
         withServices: [serviceGuid],
@@ -282,6 +344,7 @@ class BleMeshService {
       _log('scan started successfully');
     } catch (e) {
       _isScanning = false;
+      _scanStartedAt = null;
       _log('startScan failed: $e');
     }
   }
@@ -298,10 +361,41 @@ class BleMeshService {
     await _startScanning();
   }
 
+  /// Heartbeat scan check. Restarts the scan when it died underneath us
+  /// (platform scan failure makes the plugin stop it without telling us) and,
+  /// on Android, before the OS downgrades a scan running for 30 minutes to
+  /// opportunistic mode, which silently ends discovery.
+  void _ensureScanning() {
+    if (!_isRunning) return;
+    if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) return;
+    final startedAt = _scanStartedAt;
+    if (_isScanning && startedAt != null) {
+      final age = DateTime.now().difference(startedAt);
+      if (!FlutterBluePlus.isScanningNow && age.inSeconds >= 5) {
+        _log('scan stopped unexpectedly — restarting');
+        _isScanning = false;
+      } else if (Platform.isAndroid &&
+          age.inSeconds >= MeshConstants.androidScanRefreshSeconds) {
+        _log('refreshing long-running scan');
+        _forceRestartScanning();
+        return;
+      }
+    }
+    _startScanning();
+  }
+
   /// 최대 동시 연결 수 (BLE 하드웨어 한계 고려)
   static const int _maxConnections = 7;
 
   void _handleDiscoveredDevice(ScanResult result) {
+    // onScanResults delivers every device seen since the scan started, not
+    // just the one that advertised. Ignore entries that have not advertised
+    // recently, otherwise peers that left get a connect attempt per update.
+    if (DateTime.now().difference(result.timeStamp).inSeconds >
+        MeshConstants.scanResultFreshSeconds) {
+      return;
+    }
+
     final device = result.device;
     final rssi = result.rssi;
     final localName = result.advertisementData.advName;
@@ -317,29 +411,50 @@ class BleMeshService {
 
     if (device.isConnected) return;
     if (_connectingPeers.contains(localName)) return;
+    final retryAt = _connectRetryAt[localName];
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) return;
     if (_connectedDevices.length + _connectingPeers.length >= _maxConnections) {
-      _log('discovered $localName but at max connections');
       return;
     }
 
     _log('discovered peer: ${localName.substring(0, localName.length.clamp(0, 8))} rssi=$rssi — connecting');
-    _connectingPeers.add(localName);
     _connectToDevice(device, localName, rssi);
   }
 
-  Future<void> _connectToDevice(
+  /// Delay before retry number [attempt] (0-based) of a failed connection:
+  /// 2s, 5s, 10s, 30s, then 60s. Shared by the reconnect timer and the scan
+  /// path so a peer that advertises but refuses connections (e.g. it is at
+  /// its own connection limit) is not hammered on every advertisement.
+  static int connectBackoffSeconds(int attempt) {
+    const delays = [2, 5, 10, 30];
+    if (attempt < 0) return delays.first;
+    return attempt < delays.length ? delays[attempt] : 60;
+  }
+
+  /// Connects and sets up the mesh characteristic. Returns true once the link
+  /// is registered. [advertisedPeerId] is the link key (advertised name).
+  Future<bool> _connectToDevice(
       BluetoothDevice device, String advertisedPeerId, int rssi) async {
+    // One attempt per link at a time: the scan path and the reconnect timer
+    // can both target the same peer, and a second concurrent setup would
+    // subscribe twice and leak the first set of subscriptions.
+    if (!_isRunning ||
+        advertisedPeerId.isEmpty ||
+        _connectedDevices.containsKey(advertisedPeerId) ||
+        !_connectingPeers.add(advertisedPeerId)) {
+      return false;
+    }
+
     final shortId = advertisedPeerId.substring(0, advertisedPeerId.length.clamp(0, 8));
     _log('connecting to $shortId...');
     final subs = <StreamSubscription>[];
 
     try {
+      // MTU: connect() already negotiates up to 512 on Android and iOS
+      // negotiates on its own, so no separate requestMtu round is needed.
       await device.connect(autoConnect: false, timeout: const Duration(seconds: 10));
       _log('connected to $shortId');
-
-      try {
-        await device.requestMtu(185);
-      } catch (_) {}
+      if (!_isRunning) throw StateError('service stopped');
 
       // 연결 상태 리스너를 서비스 탐색 전에 등록 (탐색 중 끊김 감지)
       subs.add(device.connectionState.listen((state) {
@@ -363,19 +478,25 @@ class BleMeshService {
       await characteristic.setNotifyValue(true)
           .timeout(const Duration(seconds: 5));
 
+      // stop() or a disconnect may have happened while we were awaiting;
+      // registering now would leave a dead link in the maps forever.
+      if (!_isRunning) throw StateError('service stopped');
+      if (device.isDisconnected) throw StateError('disconnected during setup');
+
       subs.add(characteristic.onValueReceived.listen((data) {
-        _handleReceivedData(Uint8List.fromList(data), device);
+        _handleReceivedData(Uint8List.fromList(data), advertisedPeerId);
       }));
 
-      if (advertisedPeerId.isNotEmpty) {
-        _connectedDevices[advertisedPeerId] = device;
-        _deviceCharacteristics[advertisedPeerId] = characteristic;
-        _peerRssi[advertisedPeerId] = rssi;
-      }
-
+      _connectedDevices[advertisedPeerId] = device;
+      _deviceCharacteristics[advertisedPeerId] = characteristic;
+      _peerRssi[advertisedPeerId] = rssi;
       _deviceSubscriptions[advertisedPeerId] = subs;
+      _connectFailures.remove(advertisedPeerId);
+      _connectRetryAt.remove(advertisedPeerId);
+      _reconnectTimers.remove(advertisedPeerId)?.cancel();
       _log('$shortId fully connected — sending announce');
-      _sendAnnounce(characteristic);
+      await _sendAnnounce(characteristic);
+      return true;
     } catch (e) {
       _log('connect to $shortId failed: $e');
       for (final sub in subs) {
@@ -385,7 +506,14 @@ class BleMeshService {
       _deviceCharacteristics.remove(advertisedPeerId);
       _peerRssi.remove(advertisedPeerId);
       _deviceSubscriptions.remove(advertisedPeerId);
-      await device.disconnect().catchError((_) {});
+      final failures = (_connectFailures[advertisedPeerId] ?? 0) + 1;
+      _connectFailures[advertisedPeerId] = failures;
+      _connectRetryAt[advertisedPeerId] = DateTime.now()
+          .add(Duration(seconds: connectBackoffSeconds(failures - 1)));
+      try {
+        await device.disconnect();
+      } catch (_) {}
+      return false;
     } finally {
       // FIX 1: 성공/실패 모두 연결 진행 중 상태 해제
       _connectingPeers.remove(advertisedPeerId);
@@ -406,63 +534,132 @@ class BleMeshService {
       payload: payload,
     );
 
-    final signed = await _signPacket(packet);
-    final data = signed.toBinaryData();
-    if (data != null) {
-      characteristic.write(data, withoutResponse: true);
+    try {
+      final signed = await _signPacket(packet);
+      final data = signed.toBinaryData();
+      if (data == null) return;
+      // Our own announce can be relayed back to us by this neighbor.
+      _dedup.markProcessed(signed.messageId);
+      await characteristic.write(data, withoutResponse: true);
+    } catch (e) {
+      // The link may have dropped between setup and this write.
+      _log('initial announce failed: $e');
     }
   }
 
   // -- 패킷 처리 --
 
-  void _handleReceivedData(Uint8List data, BluetoothDevice device) {
-    final packet = MeshPacket.fromBinaryData(data);
-    if (packet == null) return;
-
-    final sourcePeerId = hex.encode(packet.senderId);
-    _processReceivedPacket(packet, sourcePeerId, device);
+  void _handleReceivedData(Uint8List data, String viaLink) {
+    _handleIncoming(data, viaLink);
   }
 
-  Future<void> _processReceivedPacket(
-      MeshPacket packet, String sourcePeerId, BluetoothDevice? device) async {
-    // 1단계: 블룸 필터로 빠른 중복 검사 (O(1))
-    if (_dedup.isProcessed(packet.messageId)) return;
-    // 즉시 등록 — Central/Peripheral 양쪽 경로로 동시 수신 시 중복 방지
-    _dedup.markProcessed(packet.messageId);
+  /// Entry point for bytes from either role. [viaLink] is the link key of the
+  /// Central connection the packet arrived on, or null for the Peripheral
+  /// path. Input is untrusted: nothing in here may throw to the caller.
+  void _handleIncoming(Uint8List data, String? viaLink) {
+    if (!_isRunning) return;
+    try {
+      final packet = MeshPacket.fromBinaryData(data);
+      if (packet == null) return;
+      final sourcePeerId = hex.encode(packet.senderId);
+      _processReceivedPacket(packet, sourcePeerId, viaLink).catchError((Object e) {
+        _log('packet processing failed: $e');
+      });
+    } catch (e) {
+      _log('malformed packet dropped: $e');
+    }
+  }
 
-    // 2단계: 속도 제한 (배터리 드레인 DoS 방지, 프로토콜 패킷 제외)
-    if (packet.type == MessageType.message &&
+  /// Runs one packet through the receive pipeline as if it had arrived on
+  /// [viaLink] (null = Peripheral path). Test hook; needs no radio.
+  @visibleForTesting
+  Future<void> debugProcessPacket(MeshPacket packet, {String? viaLink}) =>
+      _processReceivedPacket(packet, hex.encode(packet.senderId), viaLink);
+
+  Future<void> _processReceivedPacket(
+      MeshPacket packet, String sourcePeerId, String? viaLink) async {
+    // Our own packets come back when a neighbor relays them (the Peripheral
+    // path cannot exclude the origin). Never process or re-relay them; a
+    // looped-back announce would otherwise list this device as its own peer.
+    if (sourcePeerId == IdentityService.instance.myPeerId) return;
+
+    // Step 1: duplicate check against the exact, insertion-ordered id map
+    // (capped at maxProcessedMessages, entries expire after one hour).
+    final messageId = packet.messageId;
+    if (_dedup.isProcessed(messageId)) return;
+    // 즉시 등록 — Central/Peripheral 양쪽 경로로 동시 수신 시 중복 방지
+    _dedup.markProcessed(messageId);
+
+    // Step 2: replay window. Dedup forgets ids after messageExpirySeconds, so
+    // a signed packet older than that could be replayed and delivered again.
+    // Relays keep the original (signed) timestamp, so the sender's clock is
+    // what is compared here. Announces apply their own, tighter window.
+    if (packet.type == MessageType.message ||
+        packet.type == MessageType.channelAnnounce) {
+      final ageMs = DateTime.now().millisecondsSinceEpoch - packet.timestamp;
+      if (ageMs > MeshConstants.messageExpirySeconds * 1000 ||
+          ageMs < -MeshConstants.timestampFutureTolerance * 1000) {
+        _dedup.unmarkProcessed(messageId);
+        return;
+      }
+    }
+
+    // Step 3: per-sender rate limit (battery-drain DoS). Handshake, announce
+    // and leave packets are exempt.
+    if ((packet.type == MessageType.message ||
+            packet.type == MessageType.channelAnnounce) &&
         !_rateLimiter.allowMessage(sourcePeerId)) {
       return;
     }
 
-    // 3단계: 서명 검증 (announce/keyExchange는 별도 처리)
-    if (packet.type != MessageType.announce && packet.type != MessageType.keyExchange) {
-      if (packet.signature == null) return; // 서명 없는 패킷 거부
-
-      final peer = _activePeers[sourcePeerId];
-      if (peer?.signingPublicKey != null) {
-        final valid = await IdentityService.instance.verifySignature(
-          signature: packet.signature!,
-          data: packet.dataToSign,
-          publicKey: peer!.signingPublicKey!,
-        );
-        if (!valid) return; // 서명 실패 — 패킷 드롭 (dedup 미등록)
-      }
-    }
-
-    // announce 외 패킷은 서명 검증 통과 → lastSeen 갱신 안전
-    if (packet.type != MessageType.announce) {
-      _peerLastSeen[sourcePeerId] = DateTime.now();
-    }
-
     switch (packet.type) {
       case MessageType.announce:
-        _handleAnnounce(packet, sourcePeerId, device); // 내부에서 검증 후 lastSeen 갱신
+        // Self-verifying (carries its own key). Rejected announces are not
+        // relayed.
+        if (!await _handleAnnounce(packet, sourcePeerId, viaLink)) return;
+      case MessageType.keyExchange:
+        // Authenticated by the Noise handshake itself.
+        await _handleKeyExchange(packet, sourcePeerId);
+      default:
+        // Everything else must be signed by a key we learned from the
+        // sender's announce.
+        if (packet.signature == null) return; // 서명 없는 패킷 거부
+
+        final signingKey = _activePeers[sourcePeerId]?.signingPublicKey;
+        if (signingKey == null) {
+          // No key yet, so the signature cannot be checked. Never deliver
+          // unverified content: hold it until the announce arrives. It is
+          // still relayed below so multi-hop delivery keeps working for
+          // peers that do know the sender (they verify it themselves).
+          _holdUnverified(packet, sourcePeerId);
+        } else {
+          final valid = await IdentityService.instance.verifySignature(
+            signature: packet.signature!,
+            data: packet.dataToSign,
+            publicKey: signingKey,
+          );
+          if (!valid) {
+            // The id does not cover the signature: forget it so a forged
+            // copy cannot block the genuine packet as a duplicate.
+            _dedup.unmarkProcessed(messageId);
+            return;
+          }
+          await _deliverVerified(packet, sourcePeerId);
+        }
+    }
+
+    await _relay(packet, sourcePeerId, viaLink);
+  }
+
+  /// Local handling of a packet whose signature has been verified against
+  /// the sender's known key.
+  Future<void> _deliverVerified(MeshPacket packet, String sourcePeerId) async {
+    if (_activePeers.containsKey(sourcePeerId)) {
+      _peerLastSeen[sourcePeerId] = DateTime.now();
+    }
+    switch (packet.type) {
       case MessageType.message:
         await _handleMessage(packet, sourcePeerId);
-      case MessageType.keyExchange:
-        await _handleKeyExchange(packet, sourcePeerId);
       case MessageType.leave:
         _handlePeerDisconnected(sourcePeerId);
       case MessageType.channelAnnounce:
@@ -470,24 +667,48 @@ class BleMeshService {
       default:
         break;
     }
-
-    await _relay(packet, sourcePeerId);
   }
 
-  Future<void> _handleAnnounce(
-      MeshPacket packet, String peerId, BluetoothDevice? device) async {
-    final announce = PayloadCodec.decodeAnnounce(packet.payload);
-    if (announce == null) return;
-
-    // announce 패킷 서명 검증 (공개키가 페이로드에 포함됨)
-    if (packet.signature != null && announce.signingPublicKey.isNotEmpty) {
-      final valid = await IdentityService.instance.verifySignature(
-        signature: packet.signature!,
-        data: packet.dataToSign,
-        publicKey: announce.signingPublicKey,
-      );
-      if (!valid) return; // 서명 검증 실패 — announce 드롭
+  void _holdUnverified(MeshPacket packet, String senderId) {
+    // Only content worth delivering later; a leave from an unknown peer is
+    // meaningless.
+    if (packet.type != MessageType.message &&
+        packet.type != MessageType.channelAnnounce) {
+      return;
     }
+    if (_unverifiedHold.length >= maxUnverifiedHold) {
+      _unverifiedHold.removeAt(0);
+    }
+    _unverifiedHold.add(
+        (packet: packet, senderId: senderId, receivedAt: DateTime.now()));
+  }
+
+  /// Verifies and delivers held packets from [peerId] once its key is known.
+  Future<void> _releaseHeld(String peerId, Uint8List signingKey) async {
+    if (_unverifiedHold.isEmpty) return;
+    final held =
+        _unverifiedHold.where((h) => h.senderId == peerId).toList();
+    if (held.isEmpty) return;
+    _unverifiedHold.removeWhere((h) => h.senderId == peerId);
+    for (final h in held) {
+      try {
+        final valid = await IdentityService.instance.verifySignature(
+          signature: h.packet.signature!,
+          data: h.packet.dataToSign,
+          publicKey: signingKey,
+        );
+        if (valid) await _deliverVerified(h.packet, peerId);
+      } catch (e) {
+        _log('held packet from ${peerId.substring(0, peerId.length.clamp(0, 8))} dropped: $e');
+      }
+    }
+  }
+
+  /// Returns true when the announce was accepted (and may be relayed).
+  Future<bool> _handleAnnounce(
+      MeshPacket packet, String peerId, String? viaLink) async {
+    final announce = PayloadCodec.decodeAnnounce(packet.payload);
+    if (announce == null) return false;
 
     // 타임스탬프 검증
     final packetTime = packet.timestamp / 1000.0;
@@ -495,14 +716,50 @@ class BleMeshService {
         DateTime.now().millisecondsSinceEpoch / 1000.0 - packetTime;
     if (age < -MeshConstants.timestampFutureTolerance ||
         age >= MeshConstants.timestampMaxAge) {
-      return;
+      _dedup.unmarkProcessed(packet.messageId);
+      return false;
     }
 
-    // 검증 통과 후에만 lastSeen 갱신 (좀비 피어 방지)
-    _peerLastSeen[peerId] = DateTime.now();
+    // announce 패킷 서명 검증 (공개키가 페이로드에 포함됨).
+    // An unsigned announce is rejected: every shipped build signs it, and
+    // accepting one lets anyone replace a peer's keys.
+    // On every reject the dedup mark is undone: the id does not cover the
+    // signature, so a tampered copy must not shadow the genuine announce.
+    if (packet.signature == null) {
+      _dedup.unmarkProcessed(packet.messageId);
+      return false;
+    }
+    final valid = await IdentityService.instance.verifySignature(
+      signature: packet.signature!,
+      data: packet.dataToSign,
+      publicKey: announce.signingPublicKey,
+    );
+    if (!valid) {
+      _dedup.unmarkProcessed(packet.messageId);
+      return false; // 서명 검증 실패 — announce 드롭
+    }
 
-    if (device != null) {
-      _connectedDevices[peerId] = device;
+    // Key pinning: a self-signed announce only proves possession of the key
+    // it carries. While a peer is tracked, an announce for the same ID with
+    // a different signing key is an impersonation attempt (or an ID
+    // collision) and must not replace the keys we verify against.
+    final pinnedKey = _activePeers[peerId]?.signingPublicKey;
+    if (pinnedKey != null && !_bytesEqual(pinnedKey, announce.signingPublicKey)) {
+      _log('announce for ${peerId.substring(0, peerId.length.clamp(0, 8))} with a different key — dropped');
+      _dedup.unmarkProcessed(packet.messageId);
+      return false;
+    }
+
+    // Bind the peer ID to the link it arrived on only for the neighbor's own
+    // announce. Relayed announces arrive on the same link but describe peers
+    // further away; binding those made every mesh peer count as a direct
+    // connection (exhausting the connection limit) and blocked connecting to
+    // them directly later.
+    if (viaLink != null &&
+        viaLink.isNotEmpty &&
+        peerId.startsWith(viaLink) &&
+        _connectedDevices.containsKey(viaLink)) {
+      _peerLinkKeys[peerId] = viaLink;
     }
 
     _handleNewPeer(
@@ -510,8 +767,10 @@ class BleMeshService {
       nickname: announce.nickname,
       publicKey: announce.publicKey,
       signingPublicKey: announce.signingPublicKey,
-      rssi: _peerRssi[peerId],
+      rssi: _peerRssi[_peerLinkKeys[peerId] ?? peerId],
     );
+    await _releaseHeld(peerId, announce.signingPublicKey);
+    return true;
   }
 
   Future<void> _handleMessage(MeshPacket packet, String peerId) async {
@@ -521,20 +780,14 @@ class BleMeshService {
     }
 
     var decryptedPayload = packet.payload;
-    if (_encryption.isHandshakeComplete(peerId)) {
+    if (packet.recipientId != null) {
+      // DM: always Noise-encrypted by the sender. Never fall back to treating
+      // the payload as plaintext or channel ciphertext.
       final plain = await _encryption.decrypt(packet.payload, peerId);
-      if (plain != null) {
-        decryptedPayload = plain;
-      } else {
-        // Noise decrypt failed — try channel decryption as fallback
-        // (peer may have sent a channel message, not a DM)
-        final channelResult =
-            await _encryption.decryptFromAnyChannel(packet.payload);
-        if (channelResult != null) {
-          decryptedPayload = channelResult.plaintext;
-        }
-      }
+      if (plain == null) return;
+      decryptedPayload = plain;
     } else {
+      // Channel message: AES-GCM if we hold the channel key, else plaintext.
       final channelResult =
           await _encryption.decryptFromAnyChannel(packet.payload);
       if (channelResult != null) {
@@ -544,6 +797,9 @@ class BleMeshService {
 
     final decoded = PayloadCodec.decodeTextMessage(decryptedPayload);
     if (decoded == null) return;
+    // A DM channel ID on a packet with no recipient is a plaintext broadcast
+    // posing as a DM; MeshManager files messages by channel ID.
+    if (packet.recipientId == null && decoded.channelId.startsWith('@')) return;
 
     final peer = _activePeers[peerId];
     final message = MeshMessage(
@@ -557,7 +813,23 @@ class BleMeshService {
   }
 
   Future<void> _handleKeyExchange(MeshPacket packet, String peerId) async {
-    final response = await _encryption.processKeyExchange(packet.payload, peerId);
+    // Handshake messages are broadcast/relayed across the mesh, so every
+    // neighbor sees the ones meant for other peers. Feeding those into our own
+    // Noise state for the sender corrupts the real handshake with that sender.
+    final recipient = packet.recipientId;
+    if (recipient == null ||
+        !_bytesEqual(recipient, IdentityService.instance.myPeerIdBytes)) {
+      return;
+    }
+
+    Uint8List? response;
+    try {
+      response = await _encryption.processKeyExchange(packet.payload, peerId);
+    } catch (e) {
+      // Malformed or out-of-order handshake message from the peer.
+      _log('key exchange with ${peerId.substring(0, peerId.length.clamp(0, 8))} failed: $e');
+      return;
+    }
     if (response != null) {
       final responsePacket = MeshPacket(
         type: MessageType.keyExchange,
@@ -566,17 +838,22 @@ class BleMeshService {
         payload: response,
       );
       // 핸드셰이크 응답은 해당 피어에만 전송 (브로드캐스트 불필요)
-      final signed = await _signPacket(responsePacket);
-      final data = signed.toBinaryData();
-      if (data != null) {
-        final characteristic = _deviceCharacteristics[peerId];
-        if (characteristic != null) {
+      final characteristic =
+          _deviceCharacteristics[_peerLinkKeys[peerId] ?? peerId];
+      if (characteristic != null) {
+        final signed = await _signPacket(responsePacket);
+        final data = signed.toBinaryData();
+        if (data == null) return;
+        _dedup.markProcessed(signed.messageId);
+        try {
           await characteristic.write(data, withoutResponse: true);
-        } else {
-          // Central 경로가 없으면 Peripheral 경로로 전송
-          await _broadcast(signed);
+          return;
+        } catch (e) {
+          _log('direct key exchange write failed: $e — broadcasting');
         }
       }
+      // Central 경로가 없거나 실패하면 전체 경로로 전송
+      await _broadcast(responsePacket);
     }
   }
 
@@ -625,15 +902,19 @@ class BleMeshService {
     if (myPeerId.compareTo(peerId) < 0 &&
         !_encryption.isHandshakeComplete(peerId)) {
       () async {
-        final handshakeMsg = await _encryption.initiateHandshake(peerId);
-        if (handshakeMsg != null) {
-          final packet = MeshPacket(
-            type: MessageType.keyExchange,
-            senderId: IdentityService.instance.myPeerIdBytes,
-            recipientId: Uint8List.fromList(hex.decode(peerId)),
-            payload: handshakeMsg,
-          );
-          await _broadcast(packet);
+        try {
+          final handshakeMsg = await _encryption.initiateHandshake(peerId);
+          if (handshakeMsg != null) {
+            final packet = MeshPacket(
+              type: MessageType.keyExchange,
+              senderId: IdentityService.instance.myPeerIdBytes,
+              recipientId: Uint8List.fromList(hex.decode(peerId)),
+              payload: handshakeMsg,
+            );
+            await _broadcast(packet);
+          }
+        } catch (e) {
+          _log('handshake initiation failed: $e');
         }
       }();
     }
@@ -654,31 +935,47 @@ class BleMeshService {
     delegate?.onPeerListUpdated(_activePeers.values.toList());
   }
 
-  void _handleDeviceDisconnected(BluetoothDevice device, String peerId) {
-    _log('device disconnected: ${peerId.substring(0, peerId.length.clamp(0, 8))} — cleaning up');
+  void _handleDeviceDisconnected(BluetoothDevice device, String linkKey) {
+    _log('device disconnected: ${linkKey.substring(0, linkKey.length.clamp(0, 8))} — cleaning up');
     // 스트림 구독 정리
-    for (final sub in _deviceSubscriptions[peerId] ?? []) {
+    for (final sub in _deviceSubscriptions[linkKey] ?? const <StreamSubscription>[]) {
       sub.cancel();
     }
-    _deviceSubscriptions.remove(peerId);
-    _connectedDevices.remove(peerId);
-    _deviceCharacteristics.remove(peerId);
+    _deviceSubscriptions.remove(linkKey);
+    _connectedDevices.remove(linkKey);
+    _deviceCharacteristics.remove(linkKey);
     // _peerRssi는 재연결 시 필요하므로 유지 (session cleanup에서 최종 정리)
-    if (peerId.isNotEmpty) {
-      _handlePeerDisconnected(peerId);
+
+    // Resolve the peers bound to this link; the link key itself is only the
+    // advertised name and may be a prefix of the real peer ID.
+    final peerIds = <String>{
+      for (final e in _peerLinkKeys.entries)
+        if (e.value == linkKey) e.key,
+    };
+    _peerLinkKeys.removeWhere((_, link) => link == linkKey);
+    if (peerIds.isEmpty && _activePeers.containsKey(linkKey)) {
+      peerIds.add(linkKey);
+    }
+    for (final peerId in peerIds) {
+      if (_activePeers[peerId]?.isConnected == true) {
+        _handlePeerDisconnected(peerId);
+      }
     }
 
     // 지수 백오프 재연결 (2s → 5s → 10s → 30s, 최대 4회)
     if (_isRunning) {
-      _reconnectWithBackoff(device, peerId, attempt: 0);
+      _reconnectWithBackoff(device, linkKey, attempt: 0);
     }
   }
 
   void _reconnectWithBackoff(BluetoothDevice device, String peerId,
       {required int attempt}) {
-    const delays = [2, 5, 10, 30];
-    if (attempt >= delays.length || !_isRunning) return;
+    const maxAttempts = 4;
+    if (attempt >= maxAttempts || !_isRunning) return;
     if (_connectedDevices.containsKey(peerId)) return; // 이미 재연결됨
+    // The adapter is off: every link drops at once and no attempt can succeed.
+    // Scanning rediscovers the peers once the adapter is back.
+    if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) return;
 
     // FIX 2: 동시 재연결 수 제한 — thundering herd 방지
     if (_connectingPeers.length >= 2) return;
@@ -687,16 +984,18 @@ class BleMeshService {
     _reconnectTimers[peerId]?.cancel();
 
     final jitter = Random().nextInt(3); // 0-2초 지터로 동시 폭풍 분산
-    final delay = delays[attempt] + jitter;
+    final delay = connectBackoffSeconds(attempt) + jitter;
 
     // FIX 2: 타이머를 맵에 저장하여 stop() 시 일괄 취소 가능
     _reconnectTimers[peerId] = Timer(Duration(seconds: delay), () async {
       _reconnectTimers.remove(peerId);
       if (!_isRunning || _connectedDevices.containsKey(peerId)) return;
-      try {
-        // _connectToDevice가 connect + discoverServices + setup 전체 수행
-        await _connectToDevice(device, peerId, _peerRssi[peerId] ?? -80);
-      } catch (_) {
+      // _connectToDevice가 connect + discoverServices + setup 전체 수행.
+      // It reports failure by return value (it never throws), so the next
+      // backoff step has to be scheduled from the result.
+      final connected =
+          await _connectToDevice(device, peerId, _peerRssi[peerId] ?? -80);
+      if (!connected) {
         _reconnectWithBackoff(device, peerId, attempt: attempt + 1);
       }
     });
@@ -734,18 +1033,39 @@ class BleMeshService {
       _activePeers.remove(peerId);
       _peerLastSeen.remove(peerId);
       _peerDisconnectedAt.remove(peerId);
-      _peerRssi.remove(peerId);
-      _deviceCharacteristics.remove(peerId);
-      _connectedDevices.remove(peerId);
+      // The GATT link, if it is still up, stays registered: a silent peer
+      // (e.g. an iOS app suspended in the background) is still writable, and
+      // dropping only the map entries would leave the OS-level connection
+      // open with no way to use or re-establish it. Link maps are released
+      // on the actual disconnect.
+      final linkKey = _peerLinkKeys[peerId] ?? peerId;
+      if (!_connectedDevices.containsKey(linkKey)) {
+        _peerLinkKeys.remove(peerId);
+        _peerRssi.remove(linkKey);
+        _peerRssi.remove(peerId);
+      }
     }
+
+    _unverifiedHold.removeWhere((h) =>
+        now.difference(h.receivedAt).inSeconds > _unverifiedHoldSeconds);
+
+    // Expired connect backoff entries (peers that went away for good).
+    _connectRetryAt.removeWhere((linkKey, retryAt) {
+      final expired = now.difference(retryAt).inSeconds >
+          MeshConstants.sessionCleanupTimeoutSeconds;
+      if (expired) _connectFailures.remove(linkKey);
+      return expired;
+    });
 
     _encryption.cleanupStaleHandshakes();
 
     // 스캔이 죽었을 수 있으면 재시작 시도 (stopScan 루프 방지: _isScanning 체크됨)
-    _startScanning();
+    _ensureScanning();
 
     // 주기적 존재 알림 (피어 타임아웃 방지 — 30초마다 heartbeat)
-    announcePresence();
+    announcePresence().catchError((Object e) {
+      _log('heartbeat announce failed: $e');
+    });
   }
 
   // -- 브로드캐스트 & 릴레이 --
@@ -755,48 +1075,78 @@ class BleMeshService {
     return packet.withSignature(signature);
   }
 
-  Future<void> _broadcast(MeshPacket packet) async {
+  /// Signs and sends [packet] on every link. Returns false when it could not
+  /// be handed to any link (no links, or every write was rejected — e.g. the
+  /// packet is larger than the negotiated MTU).
+  Future<bool> _broadcast(MeshPacket packet) async {
+    if (!hasAnyConnectedPeer) return false;
+
     final signed = await _signPacket(packet);
     final data = signed.toBinaryData();
-    if (data == null) return;
+    if (data == null) return false;
 
     _dedup.markProcessed(signed.messageId);
 
     // FIX 4: 스냅샷 후 순회 — 반복 중 맵 변경으로 인한 ConcurrentModificationError 방지
     // Central 경로: 연결된 Peripheral에 write
+    var delivered = false;
     final centralEntries = _deviceCharacteristics.entries.toList();
     for (final entry in centralEntries) {
-      try {
-        await entry.value.write(data, withoutResponse: true);
-      } catch (_) {
-        // 스테일 특성 — 피어가 연결 해제됐을 수 있음
-      }
+      if (await _writeToLink(entry.key, entry.value, data)) delivered = true;
     }
 
     // Peripheral 경로: 구독 중인 Central에 notify
-    _peripheral.notifyAll(data);
+    if (_peripheral.subscribedDevices.isNotEmpty) {
+      // Counts as delivered only if some subscriber's MTU can carry it.
+      if (_peripheral.canNotify(data.length)) delivered = true;
+      _peripheral.notifyAll(data);
+    }
+    if (!delivered) {
+      _log('packet (${data.length}B) not sent on any link — too large for every negotiated MTU or all writes failed');
+    }
+    return delivered;
   }
 
-  Future<void> _relay(MeshPacket packet, String sourcePeerId) async {
+  Future<bool> _writeToLink(
+      String linkKey, BluetoothCharacteristic characteristic, Uint8List data) async {
+    try {
+      await characteristic.write(data, withoutResponse: true);
+      return true;
+    } catch (e) {
+      // 스테일 특성 (피어가 연결 해제됐을 수 있음) 또는 MTU 초과
+      _log('write to ${linkKey.substring(0, linkKey.length.clamp(0, 8))} failed (${data.length}B): $e');
+      return false;
+    }
+  }
+
+  /// Relays [packet]. [viaLink] is the Central link it arrived on (null when
+  /// it arrived on the Peripheral path).
+  Future<void> _relay(MeshPacket packet, String sourcePeerId, String? viaLink) async {
     if (packet.ttl <= 0) return;
     if (!relayEnabled) return; // 릴레이 동의 확인
+    // Addressed to us: nobody further away needs it.
+    final recipient = packet.recipientId;
+    if (recipient != null &&
+        _bytesEqual(recipient, IdentityService.instance.myPeerIdBytes)) {
+      return;
+    }
+    if (!hasAnyConnectedPeer) return;
     if (!_rateLimiter.allowRelay()) return;
 
     final relayed = packet.decrementTtl();
     final data = relayed.toBinaryData();
     if (data == null) return;
 
+    // Skip the link the packet came in on and the origin's own link. The
+    // origin differs from the previous hop for anything already relayed once.
+    final originLink = _peerLinkKeys[sourcePeerId] ?? sourcePeerId;
+
     // FIX 4: 스냅샷 후 순회 — 반복 중 맵 변경으로 인한 ConcurrentModificationError 방지
     // Central 경로
     final relayEntries = _deviceCharacteristics.entries.toList();
     for (final entry in relayEntries) {
-      if (entry.key != sourcePeerId) {
-        try {
-          await entry.value.write(data, withoutResponse: true);
-        } catch (_) {
-          // 스테일 특성 — 피어가 연결 해제됐을 수 있음
-        }
-      }
+      if (entry.key == viaLink || entry.key == originLink) continue;
+      await _writeToLink(entry.key, entry.value, data);
     }
 
     // Peripheral 경로 (발신자 제외 불가 — deviceId ≠ peerId)
@@ -811,18 +1161,24 @@ class BleMeshService {
       case BluetoothAdapterState.on:
         delegate?.onBluetoothStateChanged(BleMeshBluetoothState.authorized);
         if (_isRunning) {
-          _isScanning = false;
           _log('BLE powered on — starting scan + advertising');
           _startScanning();
-          try {
-            _peripheral.startAdvertising();
-          } catch (e) {
+          _peripheral.startAdvertising().catchError((Object e) {
             _log('advertising on adapter-on failed: $e');
-          }
+          });
         }
       case BluetoothAdapterState.off:
         _log('BLE powered off');
         _isScanning = false;
+        _scanStartedAt = null;
+        // Every link is gone with the adapter. Drop pending reconnects (they
+        // cannot succeed) and the Peripheral-side state that the platform
+        // does not report as lost.
+        for (final t in _reconnectTimers.values) {
+          t.cancel();
+        }
+        _reconnectTimers.clear();
+        _peripheral.handleAdapterOff();
         delegate?.onBluetoothStateChanged(BleMeshBluetoothState.poweredOff);
       case BluetoothAdapterState.unauthorized:
         delegate?.onBluetoothStateChanged(BleMeshBluetoothState.denied);
@@ -837,10 +1193,7 @@ class BleMeshService {
   // -- Peripheral 데이터 수신 --
 
   void _handlePeripheralData(Uint8List data, String deviceId) {
-    final packet = MeshPacket.fromBinaryData(data);
-    if (packet == null) return;
-    final sourcePeerId = hex.encode(packet.senderId);
-    _processReceivedPacket(packet, sourcePeerId, null);
+    _handleIncoming(data, null);
   }
 
   // -- 유틸리티 --

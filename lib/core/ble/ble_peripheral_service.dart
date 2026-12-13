@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:developer' as dev;
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 import 'package:ble_peripheral/ble_peripheral.dart';
 
@@ -33,13 +35,40 @@ class BlePeripheralService {
   /// FIX 6: 연속 전송 실패 횟수 추적 (3회 실패 시 구독 목록에서 제거)
   final Map<String, int> _failCount = {};
 
+  /// Largest notification payload each subscriber accepts, once the platform
+  /// has reported its MTU. A longer value is truncated on air and arrives as
+  /// an unparseable packet, so it is not sent at all.
+  final Map<String, int> _maxNotifyLength = {};
+
   /// FIX 7: sendAnnounce 디바운스 타이머 (bulk 구독 시 announce 폭탄 방지)
   Timer? _announceDebounce;
 
-  /// 초기화 — GATT 서비스 및 특성 등록
-  Future<void> initialize() async {
-    if (_isInitialized) return;
+  /// In-flight initialize(), shared by concurrent callers.
+  Future<void>? _initializing;
 
+  /// Tail of the notification send queue and its current depth.
+  Future<void> _notifyTail = Future<void>.value();
+  int _pendingNotifies = 0;
+
+  /// Upper bound on queued notifications. Beyond this the radio is not
+  /// keeping up and newer packets are dropped instead of growing the queue.
+  static const int maxPendingNotifies = 64;
+
+  void _log(String msg) => dev.log('[BLE] $msg', name: 'peripheral');
+
+  /// 초기화 — GATT 서비스 및 특성 등록
+  ///
+  /// Concurrent callers share one run: start() and the adapter-on handler
+  /// both get here during startup, and running the body twice registers the
+  /// mesh GATT service twice.
+  Future<void> initialize() {
+    if (_isInitialized) return Future<void>.value();
+    return _initializing ??= _initialize().whenComplete(() {
+      _initializing = null;
+    });
+  }
+
+  Future<void> _initialize() async {
     await BlePeripheral.initialize();
 
     // 콜백 등록
@@ -49,6 +78,7 @@ class BlePeripheralService {
         _handleSubscriptionChange);
     BlePeripheral.setAdvertisingStatusUpdateCallback(
         _handleAdvertisingStatusUpdate);
+    BlePeripheral.setMtuChangeCallback(_handleMtuChange);
 
     // GATT 서비스 추가
     final meshCharacteristic = BleCharacteristic(
@@ -86,32 +116,87 @@ class BlePeripheralService {
       try {
         await BlePeripheral.stopAdvertising();
       } catch (_) {}
-      _isAdvertising = false;
     }
 
     final peerId = IdentityService.instance.myPeerId;
 
-    await BlePeripheral.startAdvertising(
-      services: [MeshConstants.serviceUuid],
-      localName: peerId,
-    );
+    // Set before the await: the platform confirms asynchronously through the
+    // status callback, and a second caller arriving in between would start
+    // advertising again (Android answers that with an "already started"
+    // failure). The callback clears the flag if the start really failed.
+    _isAdvertising = true;
+    try {
+      await BlePeripheral.startAdvertising(
+        services: [MeshConstants.serviceUuid],
+        localName: peerId,
+      );
+    } catch (_) {
+      _isAdvertising = false;
+      rethrow;
+    }
   }
 
   /// 광고 중지
   Future<void> stopAdvertising() async {
     if (!_isAdvertising) return;
-    await BlePeripheral.stopAdvertising();
     _isAdvertising = false;
+    await BlePeripheral.stopAdvertising();
   }
 
+  /// The Bluetooth adapter was switched off. Advertising and every
+  /// subscription are gone, but the platform does not report either.
+  void handleAdapterOff() {
+    _isAdvertising = false;
+    _subscribedDevices.clear();
+    _failCount.clear();
+    _maxNotifyLength.clear();
+    _announceDebounce?.cancel();
+    _announceDebounce = null;
+    // Android tears the GATT server down with the adapter; it has to be
+    // reopened and the service re-added once Bluetooth is back. iOS keeps
+    // the service database across a power cycle.
+    if (Platform.isAndroid) _isInitialized = false;
+  }
+
+  /// Whether at least one subscriber can receive a notification of [length]
+  /// bytes. A subscriber whose MTU has not been reported is assumed able.
+  bool canNotify(int length) => _subscribedDevices
+      .any((d) => length <= (_maxNotifyLength[d] ?? length));
+
   /// 구독 중인 모든 디바이스에 데이터 알림 전송
-  Future<void> notifyAll(Uint8List data, {String? excludeDeviceId}) async {
+  ///
+  /// Sends are queued and run one at a time. The Android plugin stores the
+  /// value on the characteristic and posts the actual notification, so two
+  /// overlapping updates both go out carrying the second value: one packet
+  /// is lost and the other duplicated.
+  Future<void> notifyAll(Uint8List data, {String? excludeDeviceId}) {
+    if (_subscribedDevices.isEmpty) return Future<void>.value();
+    if (_pendingNotifies >= maxPendingNotifies) {
+      _log('notify queue full — dropping ${data.length}B packet');
+      return Future<void>.value();
+    }
+    _pendingNotifies++;
+    final done = _notifyTail.then((_) => _notifyAllNow(data, excludeDeviceId));
+    _notifyTail = done.catchError((Object _) {}).whenComplete(() {
+      _pendingNotifies--;
+    });
+    return done;
+  }
+
+  Future<void> _notifyAllNow(Uint8List data, String? excludeDeviceId) async {
     // FIX 6: 반복 중 Set 변경을 막기 위해 스냅샷 사용
     final devices = _subscribedDevices.toList();
     final failedDevices = <String>[];
 
     for (final deviceId in devices) {
       if (deviceId == excludeDeviceId) continue;
+      // Unsubscribed while an earlier device was being notified.
+      if (!_subscribedDevices.contains(deviceId)) continue;
+      final maxLength = _maxNotifyLength[deviceId];
+      if (maxLength != null && data.length > maxLength) {
+        _log('skipping ${data.length}B notify: subscriber limit is ${maxLength}B');
+        continue;
+      }
       try {
         await BlePeripheral.updateCharacteristic(
           characteristicId: MeshConstants.characteristicUuid,
@@ -184,7 +269,12 @@ class BlePeripheralService {
     }
 
     if (value != null && value.isNotEmpty) {
-      onDataReceived?.call(value, deviceId);
+      try {
+        onDataReceived?.call(value, deviceId);
+      } catch (e) {
+        // Untrusted input: a handler failure must still answer the write.
+        _log('write handler failed: $e');
+      }
     }
 
     return WriteRequestResult(status: 0); // 성공
@@ -211,15 +301,28 @@ class BlePeripheralService {
       _announceDebounce?.cancel();
       _announceDebounce = Timer(const Duration(seconds: 1), () {
         _announceDebounce = null;
-        sendAnnounce();
+        sendAnnounce().catchError((Object e) {
+          _log('announce to new subscriber failed: $e');
+        });
       });
     } else {
       _subscribedDevices.remove(deviceId);
+      _failCount.remove(deviceId);
+      _maxNotifyLength.remove(deviceId);
     }
   }
 
+  /// Android reports the ATT MTU (3 bytes of header per notification); iOS
+  /// reports the usable notification length directly.
+  void _handleMtuChange(String deviceId, int mtu) {
+    _maxNotifyLength[deviceId] = Platform.isAndroid ? mtu - 3 : mtu;
+  }
+
   void _handleAdvertisingStatusUpdate(bool advertising, String? error) {
-    _isAdvertising = advertising;
+    // Android reports a redundant start as a failure although the existing
+    // advertisement keeps running.
+    _isAdvertising = advertising || error == 'Already started';
+    if (error != null) _log('advertising status: $advertising, error: $error');
   }
 
   /// 리소스 정리
@@ -232,6 +335,7 @@ class BlePeripheralService {
     await BlePeripheral.clearServices();
     _subscribedDevices.clear();
     _failCount.clear();
+    _maxNotifyLength.clear();
     _isInitialized = false;
   }
 }

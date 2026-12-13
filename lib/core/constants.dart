@@ -52,6 +52,14 @@ class MeshConstants {
   /// BLE 스캔 타임아웃 (초)
   static const int scanTimeoutSeconds = 30;
 
+  /// Android downgrades a scan that has run for 30 minutes to opportunistic
+  /// mode (no results of its own). Restart the scan before that (seconds).
+  static const int androidScanRefreshSeconds = 25 * 60;
+
+  /// A scan result is only acted on if the device advertised within this
+  /// many seconds; older entries are leftovers from earlier in the scan.
+  static const int scanResultFreshSeconds = 5;
+
   /// 피어 ID 길이 (바이트)
   static const int peerIdLength = 8;
 
