@@ -65,6 +65,31 @@ void main() {
           isTrue);
     });
 
+    test('the set id does not depend on the TTL byte', () {
+      final packet = MeshPacket(
+        type: MessageType.message,
+        senderId: _sender,
+        payload: patternBytes(400),
+        signature: Uint8List(64),
+      );
+      final origin = packet.toBinaryData()!;
+      final relayedTwice = packet.decrementTtl().decrementTtl();
+
+      String idOf(Uint8List inner) => Fragment.parse(_split(inner).first)!.setId;
+      expect(idOf(relayedTwice.toBinaryData()!), idOf(origin));
+      expect(Fragmentation.setKeyOf(relayedTwice),
+          '$_senderId:${idOf(origin)}');
+      expect(Fragmentation.setKeyOf(packet), Fragmentation.setKeyOf(relayedTwice));
+
+      // A packet that fits one write is never fragmented and has no set.
+      expect(
+          Fragmentation.setKeyOf(MeshPacket(
+              type: MessageType.message,
+              senderId: _sender,
+              payload: Uint8List(10))),
+          isNull);
+    });
+
     test('refuses a packet that fits one write or exceeds the cap', () {
       Object? split(int size) => Fragmentation.split(patternBytes(size),
           senderId: _sender, timestamp: 1);
@@ -175,41 +200,101 @@ void main() {
       expect(reassembler.add(fragments.last, _senderId, 'c:a'), isNull);
     });
 
-    test('a set whose bytes do not hash to its id is dropped', () {
-      final fragments = _fragments(patternBytes(600));
-      final bad = Fragment.parse(_raw(MessageType.fragmentContinue, [
-        ...fragments.first.setIdBytes,
-        1,
-        fragments.length,
-        ...List.filled(Fragmentation.chunkSize, 0xEE),
-      ]))!;
-      expect(bad.setId, fragments.first.setId);
+    Fragment junk(List<Fragment> of, int index, [int fill = 0xEE]) =>
+        Fragment.parse(_raw(
+            index == 0
+                ? MessageType.fragmentStart
+                : index == of.length - 1
+                    ? MessageType.fragmentEnd
+                    : MessageType.fragmentContinue,
+            [
+              ...of.first.setIdBytes,
+              index,
+              of.length,
+              ...List.filled(Fragmentation.chunkSize, fill),
+            ]))!;
 
-      expect(addAll([fragments[0], bad, ...fragments.skip(2)]), isNull);
+    test('a forged fragment that arrives first does not spoil the set',
+        () {
+      final inner = patternBytes(600);
+      final fragments = _fragments(inner);
+
+      // Every index is filled, but the bytes do not hash to the set id. The
+      // set is kept, not discarded...
+      expect(
+          addAll([fragments[0], junk(fragments, 1), ...fragments.skip(2)]),
+          isNull);
+      expect(reassembler.pendingSets, 1);
+
+      // ...so the genuine fragment still completes it.
+      expect(reassembler.add(fragments[1], _senderId, 'c:b'), inner);
       expect(reassembler.pendingSets, 0);
       expect(reassembler.bufferedBytes, 0);
     });
 
-    test('a conflicting fragment for a filled index is rejected', () {
+    test('a forged fragment that arrives later does not spoil the set', () {
       final inner = patternBytes(600);
       final fragments = _fragments(inner);
-      final conflicting = Fragment.parse(_raw(MessageType.fragmentContinue, [
-        ...fragments.first.setIdBytes,
-        1,
-        fragments.length,
-        ...List.filled(Fragmentation.chunkSize, 0xEE),
-      ]))!;
-
       reassembler.add(fragments[0], _senderId, 'c:a');
       reassembler.add(fragments[1], _senderId, 'c:a');
-      final before = reassembler.bufferedBytes;
-      reassembler.add(conflicting, _senderId, 'c:b');
-      expect(reassembler.bufferedBytes, before);
+      expect(reassembler.conflicts(fragments[1], _senderId), isFalse);
+      expect(reassembler.conflicts(junk(fragments, 1), _senderId), isTrue);
+      reassembler.add(junk(fragments, 1), _senderId, 'c:b');
 
       expect(addAll(fragments.skip(2)), inner);
     });
 
-    test('a fragment that disagrees on the total is rejected', () {
+    test('forged fragments on several indices are sorted out by the hash',
+        () {
+      final inner = patternBytes(900);
+      final fragments = _fragments(inner);
+      addAll([for (var i = 1; i <= 4; i++) junk(fragments, i)]);
+      expect(addAll(fragments), inner);
+    });
+
+    test('an index keeps two candidates; a third is ignored', () {
+      final fragments = _fragments(patternBytes(600));
+      reassembler.add(junk(fragments, 1, 1), _senderId, 'c:a');
+      reassembler.add(junk(fragments, 1, 2), _senderId, 'c:a');
+      final before = reassembler.bufferedBytes;
+      reassembler.add(fragments[1], _senderId, 'c:a');
+      reassembler.add(junk(fragments, 1, 1), _senderId, 'c:a'); // repeat
+      expect(reassembler.bufferedBytes, before);
+      expect(addAll(fragments), isNull);
+    });
+
+    test('a verified fragment replaces the candidates and pins its index',
+        () {
+      final inner = patternBytes(600);
+      final fragments = _fragments(inner);
+      reassembler.add(junk(fragments, 1, 1), _senderId, 'c:a');
+      reassembler.add(junk(fragments, 1, 2), _senderId, 'c:a');
+      final before = reassembler.bufferedBytes;
+
+      reassembler.add(fragments[1], _senderId, 'c:a', verified: true);
+      expect(reassembler.bufferedBytes,
+          before - Fragmentation.chunkSize); // two out, one in
+      expect(reassembler.conflicts(junk(fragments, 1, 3), _senderId), isFalse);
+      reassembler.add(junk(fragments, 1, 3), _senderId, 'c:a');
+      expect(reassembler.bufferedBytes, before - Fragmentation.chunkSize);
+
+      expect(addAll(fragments), inner);
+    });
+
+    test('more forged indices than the hash can sort out need verified '
+        'fragments', () {
+      final inner = patternBytes(900);
+      final fragments = _fragments(inner);
+      addAll([for (var i = 1; i <= 6; i++) junk(fragments, i)]);
+      expect(addAll(fragments), isNull);
+      expect(reassembler.pendingSets, 1);
+
+      reassembler.add(fragments[1], _senderId, 'c:a', verified: true);
+      expect(reassembler.add(fragments[2], _senderId, 'c:a', verified: true),
+          inner);
+    });
+
+    test('a fragment with another total cannot claim the set id', () {
       final inner = patternBytes(600);
       final fragments = _fragments(inner);
       final wrongTotal = Fragment.parse(_raw(MessageType.fragmentContinue, [
@@ -219,6 +304,8 @@ void main() {
         ...fragments[1].chunk,
       ]))!;
 
+      // Before and in between the genuine fragments.
+      reassembler.add(wrongTotal, _senderId, 'c:a');
       reassembler.add(fragments[0], _senderId, 'c:a');
       reassembler.add(wrongTotal, _senderId, 'c:a');
       expect(addAll(fragments.skip(1)), inner);

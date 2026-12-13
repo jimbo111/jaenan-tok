@@ -175,52 +175,113 @@ void main() {
     expect(service.debugPendingFragmentSets, 0);
   });
 
-  test('a forged fragment under a known sender cannot poison its set',
+  Future<MeshPacket> forgedCopy(RemotePeer signer, MeshPacket target,
+          {int fill = 0xEE}) =>
+      signer.sign(MeshPacket(
+        type: target.type,
+        senderId: target.senderId,
+        timestamp: target.timestamp,
+        payload: Uint8List.fromList([
+          ...target.payload.sublist(0, Fragment.headerSize),
+          ...List.filled(Fragmentation.chunkSize, fill),
+        ]),
+      ));
+
+  test('one forged fragment does not stop delivery from a sender whose key '
+      'is not known yet', () async {
+    final peer = await newPeer();
+    final attacker = await newPeer();
+    final message = await peer.fragmented(longText);
+    final forged = await forgedCopy(attacker, message.fragments[1]);
+
+    await service.debugProcessPacket(message.fragments[0], viaLink: 'a');
+    await service.debugProcessPacket(forged, viaLink: 'b');
+    await feed(message.fragments.skip(1), viaLink: 'a');
+    await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+    expect(delegate.messages.map((m) => m.content), [longText]);
+  });
+
+  test('forged fragments ahead of every genuine one do not stop delivery '
+      'from a known sender, and cost a check only where they collide',
       () async {
     final peer = await knownPeer();
     final attacker = await newPeer();
     final message = await peer.fragmented(longText);
-    final target = message.fragments[1];
-    final forged = await attacker.sign(MeshPacket(
-      type: target.type,
-      senderId: peer.idBytes,
-      timestamp: target.timestamp,
-      payload: Uint8List.fromList([
-        ...target.payload.sublist(0, Fragment.headerSize),
-        ...List.filled(Fragmentation.chunkSize, 0xEE),
-      ]),
-    ));
+    RateLimiter.instance.debugReset();
 
-    await service.debugProcessPacket(message.fragments[0]);
+    // Two forgeries per index, all before the genuine fragments.
+    for (final target in message.fragments) {
+      await service.debugProcessPacket(await forgedCopy(attacker, target));
+      await service
+          .debugProcessPacket(await forgedCopy(attacker, target, fill: 0xDD));
+    }
+    await feed(message.fragments);
+
+    expect(delegate.messages.map((m) => m.content), [longText]);
+  });
+
+  test('a forged fragment that collides with a stored one from a known '
+      'sender is dropped and not relayed', () async {
+    final peer = await knownPeer();
+    final attacker = await newPeer();
+    final message = await peer.fragmented(longText);
+    final forged = await forgedCopy(attacker, message.fragments[1]);
+
+    await feed(message.fragments.take(2));
     await service.debugProcessPacket(forged);
-    await feed(message.fragments.skip(1));
+    await feed(message.fragments.skip(2));
 
     expect(relayed.any((p) => p.signedId == forged.signedId), isFalse);
     expect(delegate.messages.map((m) => m.content), [longText]);
   });
 
-  test('a set that does not hash to its id delivers nothing', () async {
+  test('ten long messages from one neighbor do not hold its short messages',
+      () async {
+    final peer = await knownPeer();
+    for (var i = 0; i < 10; i++) {
+      await feed((await peer.fragmented('$longText $i')).fragments,
+          viaLink: peer.id);
+    }
+    expect(delegate.messages, hasLength(10));
+
+    await service.debugProcessPacket(await peer.sign(peer.text('short')),
+        viaLink: peer.id);
+    expect(delegate.messages.last.content, 'short');
+
+    // One signature check per message, none per fragment.
+    var left = 0;
+    while (RateLimiter.instance.allowVerification('c:${peer.id}')) {
+      left++;
+    }
+    // (The announce in knownPeer() arrived on the Peripheral path.)
+    expect(left, RateLimiter.maxVerificationsPerLink - 11);
+  });
+
+  test('fragments of a packet that already arrived whole are not collected',
+      () async {
     final peer = await knownPeer();
     final message = await peer.fragmented(longText);
-    final target = message.fragments[1];
-    // Signed by the sender itself, so it passes the fragment check.
-    final wrong = await peer.sign(MeshPacket(
-      type: target.type,
-      senderId: peer.idBytes,
-      timestamp: target.timestamp,
-      payload: Uint8List.fromList([
-        ...target.payload.sublist(0, Fragment.headerSize),
-        ...List.filled(Fragmentation.chunkSize, 0xEE),
-      ]),
-    ));
+    // Relayed whole over a large-MTU link: the TTL is lower by now.
+    await service.debugProcessPacket(message.inner.decrementTtl());
+    relayed.clear();
 
-    await feed([
-      message.fragments[0],
-      wrong,
-      ...message.fragments.skip(2),
-    ]);
+    await feed(message.fragments.take(5));
+    expect(service.debugPendingFragmentSets, 0);
+    // They are still passed on for peers behind small-MTU links.
+    expect(relayed, hasLength(5));
+    expect(delegate.messages, hasLength(1));
+  });
 
-    expect(delegate.messages, isEmpty);
+  test('fragments of a set that completed are not collected again',
+      () async {
+    final peer = await knownPeer();
+    final attacker = await newPeer();
+    final message = await peer.fragmented(longText);
+    await feed(message.fragments);
+
+    await service
+        .debugProcessPacket(await forgedCopy(attacker, message.fragments[1]));
     expect(service.debugPendingFragmentSets, 0);
   });
 

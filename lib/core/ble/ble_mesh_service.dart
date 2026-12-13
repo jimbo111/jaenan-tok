@@ -131,6 +131,11 @@ class BleMeshService {
   @visibleForTesting
   int get debugPendingFragmentSets => _reassembler.pendingSets;
 
+  /// Fragment sets (sender ID + set id) whose packet is already here,
+  /// received whole or reassembled. Their fragments are relayed but not
+  /// collected again.
+  final DeduplicationService _doneSets = DeduplicationService();
+
   /// Pending fallback handshake per peer whose ID sorts below ours (see
   /// _handleNewPeer). Cancelled when the peer is removed and on stop().
   final Map<String, Timer> _handshakeFallbackTimers = {};
@@ -670,6 +675,10 @@ class BleMeshService {
       return;
     }
     _dedup.markProcessed(packet.signedId);
+    if (!isFragment) {
+      final setKey = Fragmentation.setKeyOf(packet);
+      if (setKey != null) _doneSets.markProcessed(setKey);
+    }
 
     // Step 3: drop content from a sender that is blacklisted for flooding.
     // Only verified packets are counted toward that limit (_claimVerified):
@@ -735,31 +744,41 @@ class BleMeshService {
   ///
   /// Every fragment is signed by the origin (v1.0.1 relays drop unsigned
   /// packets), so one without a signature is never genuine. The signature
-  /// is checked when the sender's key is known and the arrival link has
-  /// check budget left; a forged fragment then cannot spoil a known sender's
-  /// set. Otherwise the fragment is taken unchecked: the reassembled packet
-  /// carries its own signature and goes through the whole pipeline (dedup,
-  /// verification or the hold, delivery), so nothing is delivered on the
-  /// strength of a fragment.
+  /// is not checked on arrival: a long message is some twenty fragments, and
+  /// a check for each would drain the arrival link's budget and get that
+  /// neighbor's other traffic held. It is checked only when the fragment
+  /// differs from one already stored for the same index, which happens only
+  /// under forgery, to settle which is genuine (see fragmentation.dart).
+  /// Nothing is delivered on the strength of a fragment: the reassembled
+  /// packet carries its own signature and goes through the whole pipeline
+  /// (dedup, verification or the hold, delivery).
   Future<bool> _handleFragment(MeshPacket packet, String sourcePeerId,
       String? viaLink, String arrival) async {
     final fragment = Fragment.parse(packet);
     if (fragment == null || packet.signature == null) return false;
+    final setKey = '$sourcePeerId:${fragment.setId}';
+    if (_doneSets.isProcessed(setKey)) return true;
     final session = _session;
 
+    var verified = false;
     final signingKey = _activePeers[sourcePeerId]?.signingPublicKey;
-    if (signingKey != null && _rateLimiter.allowVerification(arrival)) {
+    if (signingKey != null &&
+        _reassembler.conflicts(fragment, sourcePeerId) &&
+        _rateLimiter.allowVerification(arrival)) {
       final valid = await IdentityService.instance.verifySignature(
         signature: packet.signature!,
         data: packet.dataToSign,
         publicKey: signingKey,
       );
-      if (session != _session) return false;
-      if (!valid || !_claimVerified(packet, sourcePeerId)) return false;
+      if (session != _session || !valid) return false;
+      if (_doneSets.isProcessed(setKey)) return true; // completed meanwhile
+      verified = true;
     }
 
-    final bytes = _reassembler.add(fragment, sourcePeerId, arrival);
+    final bytes = _reassembler.add(fragment, sourcePeerId, arrival,
+        verified: verified);
     if (bytes == null) return true;
+    _doneSets.markProcessed(setKey);
     // A set carries one packet of its own sender, and never a fragment.
     final inner = MeshPacket.fromBinaryData(bytes);
     if (inner != null &&
@@ -845,7 +864,11 @@ class BleMeshService {
   /// a new chance; otherwise a flood that fills the hold would make every
   /// packet it pushes out undeliverable for the whole dedup retention.
   /// A re-received copy is not relayed again (see [_relayed]).
-  void _forgetHeld(MeshPacket packet) => _dedup.unmarkProcessed(packet.signedId);
+  void _forgetHeld(MeshPacket packet) {
+    _dedup.unmarkProcessed(packet.signedId);
+    final setKey = Fragmentation.setKeyOf(packet);
+    if (setKey != null) _doneSets.unmarkProcessed(setKey);
+  }
 
   /// Verifies and delivers held packets from [peerId] once its key is known.
   Future<void> _releaseHeld(String peerId, Uint8List signingKey) async {
@@ -918,7 +941,7 @@ class BleMeshService {
     // dropped; its dedup mark is cleared so a copy received later (or over
     // another link) is looked at again.
     if (!_rateLimiter.allowVerification(arrival)) {
-      _dedup.unmarkProcessed(packet.signedId);
+      _forgetHeld(packet);
       return false;
     }
     final valid = await IdentityService.instance.verifySignature(

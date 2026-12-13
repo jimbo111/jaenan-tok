@@ -6,7 +6,8 @@
 // would have gone out in one write. Each piece travels as the payload of an
 // ordinary MeshPacket of type fragmentStart / fragmentContinue / fragmentEnd:
 //
-//   [8 bytes] set id   first 8 bytes of SHA-256(inner packet bytes)
+//   [8 bytes] set id   first 8 bytes of SHA-256(inner packet bytes, with
+//                      the TTL byte set to zero)
 //   [1 byte]  index    0-based
 //   [1 byte]  total    2..maxFragments
 //   [N bytes] chunk    1..chunkSize bytes of the inner packet
@@ -30,16 +31,31 @@
 // header) leaves 86 bytes of inner packet per fragment.
 //
 // Why the set id is a hash of the inner bytes: the reassembler can check
-// the result without trusting any single fragment, two different packets
-// from one sender cannot share a set, and a retransmission of the same
-// packet lands in the same set.
+// the result without trusting any single fragment, and two different
+// packets from one sender cannot share a set. The TTL byte is left out of
+// the hash because it is the one byte a relay changes: a node that received
+// the packet whole (over large-MTU links) computes the same set id and does
+// not collect the fragments again.
 //
-// What the receiver trusts: nothing in the fragment layer. A fragment's
-// signature is checked when the sender's key is known and the check budget
-// allows, which keeps a third party from poisoning a known sender's set,
-// but reassembly does not depend on it. The reassembled bytes go through
-// the normal receive pipeline as one packet, and it is the inner packet's
-// own signature that decides delivery.
+// What the receiver trusts: nothing in the fragment layer, and it does not
+// check fragment signatures as they arrive. A 1,500-byte message is about
+// 20 fragments, and a check for each would use up the signature-check
+// budget of a link after a handful of long messages. Instead:
+// - The reassembled bytes must hash to the set id, and then go through the
+//   normal receive pipeline as one packet. The inner packet's own
+//   signature decides delivery: one check per message.
+// - Anyone can send a fragment carrying a genuine set id and junk, and
+//   relays pass it on. So a set is not thrown away when its bytes do not
+//   hash: each index keeps up to two different candidates, and completion
+//   tries the combinations (bounded) until one hashes to the set id.
+// - Only when a fragment differs from what is already stored for its index,
+//   and the sender's key is known, is its signature checked. A valid one
+//   replaces the candidates and pins the index; an invalid one is dropped.
+//   Forgeries thus cost a check each at most, never the genuine traffic.
+// What is left: for a sender whose key is not known yet (or with the check
+// budget spent), two forged fragments for one index that both arrive before
+// the genuine one, or forgeries on more than four indices, still stop that
+// set here. The inner packet could not be verified in that state either.
 //
 // The three types are redundant with index/total and are validated against
 // them; they are used because they are the types reserved for this.
@@ -88,8 +104,31 @@ class Fragmentation {
           ? MessageType.fragmentEnd
           : MessageType.fragmentContinue;
 
-  static Uint8List _setIdOf(Uint8List inner) => Uint8List.fromList(
-      crypto_lib.sha256.convert(inner).bytes.sublist(0, Fragment.setIdLength));
+  /// Offset of the TTL byte in a serialized packet.
+  static const int _ttlOffset = 2;
+
+  static Uint8List _setIdOf(Uint8List inner) {
+    final hashed = Uint8List.fromList(inner);
+    if (hashed.length > _ttlOffset) hashed[_ttlOffset] = 0;
+    return Uint8List.fromList(crypto_lib.sha256
+        .convert(hashed)
+        .bytes
+        .sublist(0, Fragment.setIdLength));
+  }
+
+  /// Sender ID and set id of the set that carries [packet], as hex joined
+  /// by ':', or null when the packet fits one write and is never
+  /// fragmented. The same for every relayed copy of the packet.
+  static String? setKeyOf(MeshPacket packet) {
+    final size = MeshConstants.headerSize +
+        MeshConstants.peerIdLength * (packet.recipientId == null ? 1 : 2) +
+        packet.payload.length +
+        (packet.signature == null ? 0 : MeshConstants.signatureLength);
+    if (size <= maxFrameSize) return null;
+    final bytes = packet.toBinaryData();
+    if (bytes == null) return null;
+    return '${hex.encode(packet.senderId)}:${hex.encode(_setIdOf(bytes))}';
+  }
 
   /// Splits the serialized signed packet [inner] into unsigned fragment
   /// packets, in order. The caller signs each one. Returns null when [inner]
@@ -160,23 +199,30 @@ class Fragment {
 
 class _FragmentSet {
   _FragmentSet(this.link, this.total, this.startedAt)
-      : chunks = List<Uint8List?>.filled(total, null);
+      : candidates = List.generate(total, (_) => <Uint8List>[]),
+        pinned = List.filled(total, false);
 
   /// Arrival link of the first fragment; the set counts against its cap.
   final String link;
   final int total;
   final DateTime startedAt;
-  final List<Uint8List?> chunks;
-  int received = 0;
+
+  /// Different chunks seen for each index, at most
+  /// [Reassembler.maxCandidatesPerIndex]. Exactly one for a pinned index.
+  final List<List<Uint8List>> candidates;
+
+  /// Indices whose chunk came from a fragment with a verified signature.
+  final List<bool> pinned;
   int bytes = 0;
 }
 
 /// Collects fragments into inner packets.
 ///
 /// Input is untrusted, so everything is bounded: sets per arrival link,
-/// sets in total, buffered bytes, fragments per set (by [Fragment.parse])
-/// and the lifetime of a set. A set that would exceed a cap pushes out an
-/// older one; a link that floods pushes out its own sets first.
+/// sets in total, buffered bytes, fragments per set (by [Fragment.parse]),
+/// candidates per index, combinations tried and the lifetime of a set. A
+/// set that would exceed a cap pushes out an older one; a link that floods
+/// pushes out its own sets first.
 class Reassembler {
   Reassembler({DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -195,52 +241,102 @@ class Reassembler {
   /// later fragments, so a slow drip cannot keep a set alive.
   static const int timeoutSeconds = 30;
 
-  /// Sender ID + set id -> set, oldest first (insertion order).
+  /// Different unverified chunks kept for one index.
+  static const int maxCandidatesPerIndex = 2;
+
+  /// Most candidate combinations hashed when a fragment arrives (one
+  /// SHA-256 over at most [Fragmentation.maxInnerSize] bytes each).
+  static const int maxCombinations = 16;
+
+  /// Sender ID + set id + total -> set, oldest first (insertion order). The
+  /// total is part of the key so a fragment that lies about it lands in a
+  /// set of its own and cannot claim the genuine one.
   final Map<String, _FragmentSet> _sets = {};
   int _bufferedBytes = 0;
 
   int get pendingSets => _sets.length;
   int get bufferedBytes => _bufferedBytes;
 
+  static String _key(Fragment f, String senderId) =>
+      '$senderId:${f.setId}:${f.total}';
+
+  /// Whether a different chunk is already stored for [fragment]'s index and
+  /// that index is not pinned: the case in which checking the fragment's
+  /// signature settles which chunk is genuine.
+  bool conflicts(Fragment fragment, String senderId) {
+    final set = _sets[_key(fragment, senderId)];
+    if (set == null || set.pinned[fragment.index]) return false;
+    final candidates = set.candidates[fragment.index];
+    return candidates.isNotEmpty &&
+        !candidates.any((c) => _equal(c, fragment.chunk));
+  }
+
   /// Adds [fragment] from [senderId], received over [link]. Returns the
-  /// inner packet bytes when this fragment completes its set and the bytes
-  /// hash to the set id, otherwise null.
+  /// inner packet bytes when the set now has a chunk for every index and
+  /// some combination of the stored candidates hashes to the set id,
+  /// otherwise null. A set whose bytes do not hash is kept: a later
+  /// fragment may bring the chunk that was missing.
   ///
-  /// The first fragment stored for an index wins: a repeat or a different
-  /// fragment for that index is ignored, as is one that disagrees with the
-  /// set on the total.
-  Uint8List? add(Fragment fragment, String senderId, String link) {
+  /// [verified] says the fragment's signature was checked against the
+  /// sender's key. Its chunk then replaces every candidate for the index
+  /// and the index accepts nothing else. An unverified fragment is stored
+  /// as one more candidate if there is room and its index is not pinned.
+  Uint8List? add(Fragment fragment, String senderId, String link,
+      {bool verified = false}) {
     sweep();
-    final key = '$senderId:${fragment.setId}';
+    final key = _key(fragment, senderId);
     var set = _sets[key];
     if (set == null) {
       if (_count(link) >= maxSetsPerLink) _evict(link: link);
       if (_sets.length >= maxSets) _evict();
       set = _sets[key] = _FragmentSet(link, fragment.total, _now());
-    } else if (set.total != fragment.total ||
-        set.chunks[fragment.index] != null) {
+    }
+    final candidates = set.candidates[fragment.index];
+    if (set.pinned[fragment.index]) return null;
+    if (verified) {
+      for (final c in candidates) {
+        set.bytes -= c.length;
+        _bufferedBytes -= c.length;
+      }
+      candidates.clear();
+      set.pinned[fragment.index] = true;
+    } else if (candidates.length >= maxCandidatesPerIndex ||
+        candidates.any((c) => _equal(c, fragment.chunk))) {
       return null;
     }
     final length = fragment.chunk.length;
     while (_bufferedBytes + length > maxBufferedBytes && _sets.length > 1) {
       _evict(keep: set);
     }
-
-    set.chunks[fragment.index] = fragment.chunk;
-    set.received++;
+    candidates.add(fragment.chunk);
     set.bytes += length;
     _bufferedBytes += length;
-    if (set.received < set.total) return null;
 
-    _remove(key);
-    final inner = BytesBuilder(copy: false);
-    for (final chunk in set.chunks) {
-      inner.add(chunk!);
+    final bytes = _assemble(set, fragment.setId);
+    if (bytes != null) _remove(key);
+    return bytes;
+  }
+
+  /// The first combination of one candidate per index whose bytes hash to
+  /// [setId], or null (an index is empty, there are more combinations than
+  /// [maxCombinations], or none matches).
+  static Uint8List? _assemble(_FragmentSet set, String setId) {
+    var combinations = 1;
+    for (final candidates in set.candidates) {
+      combinations *= candidates.length;
+      if (combinations == 0 || combinations > maxCombinations) return null;
     }
-    final bytes = inner.toBytes();
-    return hex.encode(Fragmentation._setIdOf(bytes)) == fragment.setId
-        ? bytes
-        : null;
+    for (var n = 0; n < combinations; n++) {
+      final inner = BytesBuilder(copy: false);
+      var pick = n;
+      for (final candidates in set.candidates) {
+        inner.add(candidates[pick % candidates.length]);
+        pick ~/= candidates.length;
+      }
+      final bytes = inner.toBytes();
+      if (hex.encode(Fragmentation._setIdOf(bytes)) == setId) return bytes;
+    }
+    return null;
   }
 
   /// Drops sets older than [timeoutSeconds].
@@ -288,5 +384,13 @@ class Reassembler {
   void _remove(String key) {
     final set = _sets.remove(key);
     if (set != null) _bufferedBytes -= set.bytes;
+  }
+
+  static bool _equal(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }
