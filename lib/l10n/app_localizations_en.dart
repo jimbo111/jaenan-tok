@@ -833,4 +833,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get findMeStop => 'Stop';
+
+  @override
+  String get call119Action => 'Call 119';
+
+  @override
+  String get call119Failed => 'This device can\'t place calls.';
 }

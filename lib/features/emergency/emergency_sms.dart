@@ -27,3 +27,7 @@ String emergencySmsBody(Position? position) {
 /// encodes spaces as `+`, which SMS apps show literally.
 Uri emergencySmsUri(String body, {String number = emergencySmsNumber}) =>
     Uri.parse('sms:$number?body=${Uri.encodeComponent(body)}');
+
+/// `tel:` URI that opens the dialer on [number], for when no SMS app opens.
+Uri emergencyCallUri({String number = emergencySmsNumber}) =>
+    Uri.parse('tel:$number');

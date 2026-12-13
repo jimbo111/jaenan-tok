@@ -231,6 +231,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         context,
         status: status,
         statusColor: statusColor,
+        sosFailed: !sent,
         position: position,
         locationResolved: true,
       );

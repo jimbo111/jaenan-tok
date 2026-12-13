@@ -370,5 +370,7 @@
   "findMeDescription": "通过响亮的警报声和屏幕闪烁，让救援人员找到您。",
   "findMeActiveTitle": "求救信号已开启",
   "findMeVolumeHint": "警报声按设备音量播放。请用音量键调大音量。",
-  "findMeStop": "停止"
+  "findMeStop": "停止",
+  "call119Action": "拨打119",
+  "call119Failed": "此设备无法拨打电话。"
 }

@@ -810,4 +810,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get findMeStop => '정지';
+
+  @override
+  String get call119Action => '119에 전화';
+
+  @override
+  String get call119Failed => '이 기기에서는 전화를 걸 수 없습니다.';
 }

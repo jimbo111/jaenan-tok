@@ -187,7 +187,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         backgroundColor:
             isEmergencyChannel ? JColors.emergencyDark : null,
-        foregroundColor: isEmergencyChannel ? theme.colorScheme.onPrimary : null,
+        // Fixed white: the bar is a fixed red in both themes, and
+        // onPrimary is dark in dark mode.
+        foregroundColor: isEmergencyChannel ? Colors.white : null,
         title: Text(displayName, style: JTextStyle.titleMedium),
         actions: [
           if (isEmergencyChannel)
@@ -230,36 +232,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           if (showProtectedHint)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.only(left: JSpacing.md),
+              padding: const EdgeInsets.only(
+                left: JSpacing.md,
+                right: JSpacing.xs,
+                top: JSpacing.sm,
+              ),
               color: theme.colorScheme.secondaryContainer,
-              child: Row(
+              // Actions sit below the message, so large text keeps the
+              // full width instead of sharing a row with two buttons.
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Icon(
-                    Icons.lock_outline,
-                    size: 16,
-                    color: theme.colorScheme.onSecondaryContainer,
-                  ),
-                  const SizedBox(width: JSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      l.channelProtectedHint,
-                      style: JTextStyle.caption.copyWith(
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: JSpacing.sm),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.lock_outline,
+                          size: 16,
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: JSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            l.channelProtectedHint,
+                            style: JTextStyle.caption.copyWith(
+                              color: theme.colorScheme.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  TextButton(
-                    onPressed: _enterChannelPassword,
-                    child: Text(l.enterPasswordAction),
-                  ),
-                  IconButton(
-                    onPressed: () => ref
-                        .read(dismissedProtectedHintsProvider.notifier)
-                        .update((dismissed) => {...dismissed, widget.channelId}),
-                    tooltip:
-                        MaterialLocalizations.of(context).closeButtonTooltip,
-                    icon: const Icon(Icons.close, size: JIconSize.md),
-                    color: theme.colorScheme.onSecondaryContainer,
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: _enterChannelPassword,
+                        child: Text(l.enterPasswordAction),
+                      ),
+                      IconButton(
+                        onPressed: () => ref
+                            .read(dismissedProtectedHintsProvider.notifier)
+                            .update(
+                              (dismissed) => {...dismissed, widget.channelId},
+                            ),
+                        tooltip: MaterialLocalizations.of(context)
+                            .closeButtonTooltip,
+                        icon: const Icon(Icons.close, size: JIconSize.md),
+                        color: theme.colorScheme.onSecondaryContainer,
+                      ),
+                    ],
                   ),
                 ],
               ),

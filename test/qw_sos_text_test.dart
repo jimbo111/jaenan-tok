@@ -182,7 +182,7 @@ void main() {
     testWidgets('reports when no maps app can be opened', (tester) async {
       openExternalUrl = (_) async => false;
       await pumpBubble(tester, '[SOS] 구조 요청 37.566535,126.977969 ±15m');
-      expect(tester.getSize(find.byType(TextButton)).height,
+      expect(tester.getSize(find.byType(OutlinedButton)).height,
           greaterThanOrEqualTo(48));
       await tester.tap(find.text('Open in Maps'));
       await tester.pump();

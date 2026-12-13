@@ -809,4 +809,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findMeStop => '停止';
+
+  @override
+  String get call119Action => '119番に電話';
+
+  @override
+  String get call119Failed => 'この端末では電話をかけられません。';
 }

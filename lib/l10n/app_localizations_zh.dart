@@ -806,4 +806,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get findMeStop => '停止';
+
+  @override
+  String get call119Action => '拨打119';
+
+  @override
+  String get call119Failed => '此设备无法拨打电话。';
 }

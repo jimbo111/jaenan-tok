@@ -1619,6 +1619,18 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'정지'**
   String get findMeStop;
+
+  /// No description provided for @call119Action.
+  ///
+  /// In ko, this message translates to:
+  /// **'119에 전화'**
+  String get call119Action;
+
+  /// No description provided for @call119Failed.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기에서는 전화를 걸 수 없습니다.'**
+  String get call119Failed;
 }
 
 class _AppLocalizationsDelegate

@@ -139,14 +139,32 @@ class MessageBubble extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(
-                            message.content,
-                            style: JTextStyle.bodyLarge.copyWith(
-                              color: contentColor,
+                          if (point == null)
+                            Text(
+                              message.content,
+                              style: JTextStyle.bodyLarge.copyWith(
+                                color: contentColor,
+                              ),
+                            )
+                          else
+                            // One start-aligned block, so the map action
+                            // sits under the start of the coordinates.
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  message.content,
+                                  style: JTextStyle.bodyLarge.copyWith(
+                                    color: contentColor,
+                                  ),
+                                ),
+                                _OpenInMapsButton(
+                                  point: point,
+                                  color: contentColor,
+                                ),
+                              ],
                             ),
-                          ),
-                          if (point != null)
-                            _OpenInMapsButton(point: point, color: contentColor),
                           const SizedBox(height: JSpacing.xxs),
                           Row(
                             mainAxisSize: MainAxisSize.min,
@@ -243,7 +261,9 @@ class _OpenInMapsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    return TextButton.icon(
+    // Outlined in the bubble's own text color: reads as a button on both
+    // the sent and the received bubble.
+    return OutlinedButton.icon(
       onPressed: () async {
         final messenger = ScaffoldMessenger.of(context);
         if (await openInMaps(point)) return;
@@ -251,10 +271,12 @@ class _OpenInMapsButton extends StatelessWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(l.mapsOpenFailed)));
       },
-      style: TextButton.styleFrom(
+      style: OutlinedButton.styleFrom(
         foregroundColor: color,
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: JSpacing.xs),
+        side: BorderSide(color: color.withValues(alpha: JOpacity.medium)),
+        // 36dp visual height inside the default 48dp tap target.
+        minimumSize: const Size(48, 36),
+        padding: const EdgeInsets.symmetric(horizontal: JSpacing.md),
         textStyle: JTextStyle.bodyMediumSemibold,
       ),
       icon: const Icon(Icons.map_outlined, size: JIconSize.md),

@@ -370,5 +370,7 @@
   "findMeDescription": "大きなサイレン音と画面の点滅で、救助者に居場所を知らせます。",
   "findMeActiveTitle": "救助シグナル作動中",
   "findMeVolumeHint": "サイレンは端末の音量で再生されます。音量ボタンで大きくしてください。",
-  "findMeStop": "停止"
+  "findMeStop": "停止",
+  "call119Action": "119番に電話",
+  "call119Failed": "この端末では電話をかけられません。"
 }

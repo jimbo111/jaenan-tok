@@ -370,5 +370,7 @@
   "findMeDescription": "Plays a loud siren and flashes the screen so rescuers can find you.",
   "findMeActiveTitle": "Find-me signal is on",
   "findMeVolumeHint": "The siren plays at your device volume. Turn it up with the volume buttons.",
-  "findMeStop": "Stop"
+  "findMeStop": "Stop",
+  "call119Action": "Call 119",
+  "call119Failed": "This device can't place calls."
 }
