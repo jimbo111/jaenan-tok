@@ -334,8 +334,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(JRadius.lg),
-            child: Column(
-              children: children,
+            // ListTile paints its ink on the nearest Material. Without one
+            // inside the coloured box above, the splash was hidden behind it
+            // and ListTile asserted in debug builds.
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                children: children,
+              ),
             ),
           ),
         );
