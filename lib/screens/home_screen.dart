@@ -122,12 +122,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: colorScheme.onError,
               ),
             )
-          : const Text(
-              'SOS',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.2,
+          // Scaled down to fit at large text sizes; never wrapped, which
+          // would break the word as "SO / S".
+          : const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'SOS',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
               ),
             ),
     );
