@@ -477,6 +477,38 @@ void main() {
     });
   });
 
+  group('DM handshake initiation', () {
+    // IDs chosen so the local (random) peer ID sorts above the remote one.
+    Future<_RemotePeer> lowerPeer() =>
+        _RemotePeer.create([0, 0, 0, 0, 0, 0, 0, nextId++]);
+
+    tearDown(() {
+      BleMeshService.handshakeFallbackDelay = const Duration(seconds: 20);
+    });
+
+    test('higher-ID side does not initiate right away', () async {
+      final peer = await lowerPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      // Nothing pending yet, so a handshake can still be started.
+      expect(await EncryptionService.instance.initiateHandshake(peer.id),
+          isNotNull);
+    });
+
+    test('higher-ID side initiates when no session completed in time',
+        () async {
+      BleMeshService.handshakeFallbackDelay = const Duration(milliseconds: 20);
+      final peer = await lowerPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      // A handshake is already in progress, so a second start is refused.
+      expect(
+          await EncryptionService.instance.initiateHandshake(peer.id), isNull);
+    });
+  });
+
   group('untrusted input', () {
     test('leave from an unknown sender is ignored', () async {
       final stranger = await newPeer();

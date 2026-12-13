@@ -96,6 +96,15 @@ class BleMeshService {
   static const int maxUnverifiedHold = 32;
   static const int _unverifiedHoldSeconds = 120;
 
+  /// Pending fallback handshake per peer whose ID sorts below ours (see
+  /// _handleNewPeer). Cancelled when the peer is removed and on stop().
+  final Map<String, Timer> _handshakeFallbackTimers = {};
+
+  /// How long the higher-ID side waits for the lower-ID side to complete a
+  /// DM handshake before initiating one itself.
+  @visibleForTesting
+  static Duration handshakeFallbackDelay = const Duration(seconds: 20);
+
   StreamSubscription? _scanSubscription;
   StreamSubscription? _adapterStateSubscription;
   Timer? _cleanupTimer;
@@ -184,6 +193,10 @@ class BleMeshService {
       t.cancel();
     }
     _reconnectTimers.clear();
+    for (final t in _handshakeFallbackTimers.values) {
+      t.cancel();
+    }
+    _handshakeFallbackTimers.clear();
     _connectFailures.clear();
     _connectRetryAt.clear();
 
@@ -931,31 +944,46 @@ class BleMeshService {
     _peerLastSeen[peerId] = DateTime.now();
     _peerDisconnectedAt.remove(peerId);
 
-    // Noise XX handshake initiation (for DM encryption) — only one side
-    // initiates, determined by lexicographic peer ID comparison.
-    final myPeerId = IdentityService.instance.myPeerId;
-    if (myPeerId.compareTo(peerId) < 0 &&
-        !_encryption.isHandshakeComplete(peerId)) {
-      () async {
-        try {
-          final handshakeMsg = await _encryption.initiateHandshake(peerId);
-          if (handshakeMsg != null) {
-            final packet = MeshPacket(
-              type: MessageType.keyExchange,
-              senderId: IdentityService.instance.myPeerIdBytes,
-              recipientId: Uint8List.fromList(hex.decode(peerId)),
-              payload: handshakeMsg,
-            );
-            await _broadcast(packet);
+    // Noise XX handshake initiation (for DM encryption). The lower peer ID
+    // initiates right away. The higher one waits: it steps in only if no
+    // session has completed after handshakeFallbackDelay, which covers a
+    // lost message 3 and a restart on this side (the lower side still holds
+    // its old session and has no reason to initiate again). If both sides
+    // end up initiating, EncryptionService lets the lower ID win.
+    if (!_encryption.isHandshakeComplete(peerId)) {
+      if (IdentityService.instance.myPeerId.compareTo(peerId) < 0) {
+        _initiateHandshake(peerId);
+      } else {
+        _handshakeFallbackTimers[peerId] ??=
+            Timer(handshakeFallbackDelay, () {
+          _handshakeFallbackTimers.remove(peerId);
+          if (_activePeers[peerId]?.isConnected == true &&
+              !_encryption.isHandshakeComplete(peerId)) {
+            _initiateHandshake(peerId);
           }
-        } catch (e) {
-          _log('handshake initiation failed: $e');
-        }
-      }();
+        });
+      }
     }
 
     delegate?.onPeerConnected(peer);
     delegate?.onPeerListUpdated(_activePeers.values.toList());
+  }
+
+  Future<void> _initiateHandshake(String peerId) async {
+    try {
+      final handshakeMsg = await _encryption.initiateHandshake(peerId);
+      if (handshakeMsg != null) {
+        final packet = MeshPacket(
+          type: MessageType.keyExchange,
+          senderId: IdentityService.instance.myPeerIdBytes,
+          recipientId: Uint8List.fromList(hex.decode(peerId)),
+          payload: handshakeMsg,
+        );
+        await _broadcast(packet);
+      }
+    } catch (e) {
+      _log('handshake initiation failed: $e');
+    }
   }
 
   void _handlePeerDisconnected(String peerId) {
@@ -1064,6 +1092,7 @@ class BleMeshService {
     }
     for (final peerId in sessionsToCleanup) {
       _encryption.removeSession(peerId);
+      _handshakeFallbackTimers.remove(peerId)?.cancel();
       _rateLimiter.removePeer(peerId);
       _activePeers.remove(peerId);
       _peerLastSeen.remove(peerId);
