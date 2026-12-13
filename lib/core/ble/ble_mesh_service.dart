@@ -12,6 +12,7 @@ import '../../models/peer.dart';
 import '../../models/channel.dart';
 import '../../models/bluetooth_state.dart';
 import '../constants.dart';
+import '../protocol/fragmentation.dart';
 import '../protocol/packet.dart';
 import '../protocol/message_type.dart';
 import '../protocol/payload_codec.dart';
@@ -117,6 +118,13 @@ class BleMeshService {
   static const int maxHeldPerSender = 4;
   static const int _unverifiedHoldSeconds = 120;
 
+  /// Fragment sets still being collected (see fragmentation.dart). Swept by
+  /// the cleanup timer and emptied on stop().
+  final Reassembler _reassembler = Reassembler();
+
+  @visibleForTesting
+  int get debugPendingFragmentSets => _reassembler.pendingSets;
+
   /// Pending fallback handshake per peer whose ID sorts below ours (see
   /// _handleNewPeer). Cancelled when the peer is removed and on stop().
   final Map<String, Timer> _handshakeFallbackTimers = {};
@@ -204,6 +212,7 @@ class BleMeshService {
     // Invalidates receive work that is waiting on a signature check; see
     // [_session]. Before the early return so it holds for any stop() call.
     _session++;
+    _reassembler.clear();
     if (!_isRunning) return;
     _isRunning = false;
     _isScanning = false;
@@ -618,8 +627,10 @@ class BleMeshService {
       _processReceivedPacket(packet, hex.encode(packet.senderId), viaLink,
           viaLink == null ? 'p:test' : 'c:$viaLink');
 
+  /// [relay] is false for a packet reassembled from fragments: it travels
+  /// as those fragments, each of which was already relayed on its own.
   Future<void> _processReceivedPacket(MeshPacket packet, String sourcePeerId,
-      String? viaLink, String arrival) async {
+      String? viaLink, String arrival, {bool relay = true}) async {
     // Our own packets come back when a neighbor relays them (the Peripheral
     // path cannot exclude the origin). Never process or re-relay them; a
     // looped-back announce would otherwise list this device as its own peer.
@@ -630,8 +641,9 @@ class BleMeshService {
     // a signed packet older than that could be replayed and delivered again.
     // Relays keep the original (signed) timestamp, so the sender's clock is
     // what is compared here. Announces apply their own, tighter window.
-    if (packet.type == MessageType.message ||
-        packet.type == MessageType.channelAnnounce) {
+    // A fragment carries the timestamp of the packet it is a piece of.
+    final isFragment = Fragmentation.isFragment(packet.type);
+    if (isFragment || _isRateLimited(packet.type)) {
       final ageMs = DateTime.now().millisecondsSinceEpoch - packet.timestamp;
       if (ageMs > MeshConstants.messageExpirySeconds * 1000 ||
           ageMs < -MeshConstants.timestampFutureTolerance * 1000) {
@@ -658,7 +670,7 @@ class BleMeshService {
     // the sender ID here is still unauthenticated, and counting it would let
     // anyone silence a real peer by forging its ID. Handshake, announce and
     // leave packets are exempt.
-    if (_isRateLimited(packet.type) &&
+    if ((isFragment || _isRateLimited(packet.type)) &&
         _rateLimiter.isBlacklisted(sourcePeerId)) {
       return;
     }
@@ -673,6 +685,13 @@ class BleMeshService {
       case MessageType.keyExchange:
         // Authenticated by the Noise handshake itself.
         await _handleKeyExchange(packet, sourcePeerId);
+      case MessageType.fragmentStart:
+      case MessageType.fragmentContinue:
+      case MessageType.fragmentEnd:
+        // Rejected fragments are not relayed.
+        if (!await _handleFragment(packet, sourcePeerId, viaLink, arrival)) {
+          return;
+        }
       default:
         // Everything else must be signed by a key we learned from the
         // sender's announce.
@@ -701,8 +720,49 @@ class BleMeshService {
         }
     }
 
-    if (session != _session) return;
+    if (session != _session || !relay) return;
     await _relay(packet, sourcePeerId, viaLink);
+  }
+
+  /// Handles one fragment. Returns true when it is well-formed and may be
+  /// relayed, whether or not it completed a set here.
+  ///
+  /// Every fragment is signed by the origin (v1.0.1 relays drop unsigned
+  /// packets), so one without a signature is never genuine. The signature
+  /// is checked when the sender's key is known and the arrival link has
+  /// check budget left; a forged fragment then cannot spoil a known sender's
+  /// set. Otherwise the fragment is taken unchecked: the reassembled packet
+  /// carries its own signature and goes through the whole pipeline (dedup,
+  /// verification or the hold, delivery), so nothing is delivered on the
+  /// strength of a fragment.
+  Future<bool> _handleFragment(MeshPacket packet, String sourcePeerId,
+      String? viaLink, String arrival) async {
+    final fragment = Fragment.parse(packet);
+    if (fragment == null || packet.signature == null) return false;
+    final session = _session;
+
+    final signingKey = _activePeers[sourcePeerId]?.signingPublicKey;
+    if (signingKey != null && _rateLimiter.allowVerification(arrival)) {
+      final valid = await IdentityService.instance.verifySignature(
+        signature: packet.signature!,
+        data: packet.dataToSign,
+        publicKey: signingKey,
+      );
+      if (session != _session) return false;
+      if (!valid || !_claimVerified(packet, sourcePeerId)) return false;
+    }
+
+    final bytes = _reassembler.add(fragment, sourcePeerId, arrival);
+    if (bytes == null) return true;
+    // A set carries one packet of its own sender, and never a fragment.
+    final inner = MeshPacket.fromBinaryData(bytes);
+    if (inner != null &&
+        !Fragmentation.isFragment(inner.type) &&
+        _bytesEqual(inner.senderId, packet.senderId)) {
+      await _processReceivedPacket(inner, sourcePeerId, viaLink, arrival,
+          relay: false);
+    }
+    return session == _session;
   }
 
   static bool _isRateLimited(MessageType type) =>
@@ -1198,6 +1258,8 @@ class BleMeshService {
         _peerRssi.remove(peerId);
       }
     }
+
+    _reassembler.sweep();
 
     _unverifiedHold.removeWhere((h) {
       final expired =
