@@ -59,8 +59,10 @@ class MessageBubble extends StatelessWidget {
                     radius: 16,
                     backgroundColor: JColors.avatarColor(message.senderId),
                     child: Text(
+                      // First grapheme: [0] splits emoji surrogate pairs and
+                      // throws while laying out the text.
                       message.senderNickname.isNotEmpty
-                          ? message.senderNickname[0]
+                          ? message.senderNickname.characters.first
                           : '?',
                       style: JTextStyle.bodyMedium.copyWith(
                         color: colors.onPrimary,
@@ -77,7 +79,9 @@ class MessageBubble extends StatelessWidget {
             Flexible(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.75,
+                  // sizeOf: rebuild on size changes only, not on every
+                  // keyboard-inset frame for every visible bubble.
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.75,
                 ),
                 child: Column(
                   crossAxisAlignment:

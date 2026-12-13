@@ -219,19 +219,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
+    // Captured before the awaits below: the user may leave the screen while
+    // the deletion runs, and `ref` cannot be used after dispose.
+    final container = ProviderScope.containerOf(context, listen: false);
 
-    final prefs = await SharedPreferences.getInstance();
-    // 온보딩 완료 플래그는 보존 (재동의 불필요)
-    final onboardingComplete = prefs.getBool('onboarding_complete') ?? false;
-    await prefs.clear();
-    if (onboardingComplete) {
-      await prefs.setBool('onboarding_complete', true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // 온보딩 완료 플래그는 보존 (재동의 불필요)
+      final onboardingComplete = prefs.getBool('onboarding_complete') ?? false;
+      await prefs.clear();
+      if (onboardingComplete) {
+        await prefs.setBool('onboarding_complete', true);
+      }
+      await MessageDb.instance.deleteAllMessages();
+    } catch (_) {
+      if (mounted) {
+        _showSnackBar(AppLocalizations.of(context)!.dataDeleteFailed);
+      }
+      return;
+    } finally {
+      // Re-read the cleared preferences. Without this the relay switch kept
+      // showing (and BleMeshService kept applying) the deleted opt-in until
+      // the next launch, and the language override stayed active.
+      container.invalidate(relayConsentProvider);
+      container.invalidate(localeProvider);
     }
-    await MessageDb.instance.deleteAllMessages();
 
     if (mounted) {
       _showSnackBar(AppLocalizations.of(context)!.dataDeletedToast);
+    }
+  }
+
+  Future<void> _toggleRelay(bool value) async {
+    try {
+      await ref.read(relayConsentProvider.notifier).toggle(value);
+    } catch (_) {
+      // toggle() already rolled the switch back; tell the user why.
+      if (mounted) _showSnackBar(AppLocalizations.of(context)!.saveFailed);
     }
   }
 
@@ -368,10 +393,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     PopupMenuItem(value: 'ja', child: Text(l.languageJapanese)),
                     PopupMenuItem(value: 'zh', child: Text(l.languageChinese)),
                   ],
-                  child: Text(_localeName(
-                    ref.watch(localeProvider).valueOrNull?.languageCode,
-                    l,
-                  )),
+                  // 48dp tap target; the bare Text was ~20dp tall.
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_localeName(
+                          ref.watch(localeProvider).valueOrNull?.languageCode,
+                          l,
+                        )),
+                        const Icon(Icons.arrow_drop_down),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -437,10 +472,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     // DynamicColor 테마에서 스위치 on/off 색상 대비가 약해
                     // 현재 상태를 알기 어렵다는 피드백 → 제목 옆에 아이콘+라벨,
                     // 스위치 자체 색도 primary/outline 으로 강제해서 명시함.
-                    title: Row(
+                    // Wrap, not Row: a long localized title or large text
+                    // moves the status badge to the next line instead of
+                    // overflowing.
+                    title: Wrap(
+                      spacing: JSpacing.sm,
+                      runSpacing: JSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(l.relayToggleTitle),
-                        const SizedBox(width: JSpacing.sm),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: JSpacing.xs,
@@ -492,8 +532,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     activeTrackColor: cs.primary.withValues(alpha: 0.5),
                     inactiveThumbColor: cs.outline,
                     inactiveTrackColor: cs.surfaceContainerHighest,
-                    onChanged: (v) =>
-                        ref.read(relayConsentProvider.notifier).toggle(v),
+                    onChanged: _toggleRelay,
                   );
                 },
                 loading: () => ListTile(
@@ -682,11 +721,15 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding:
           const EdgeInsets.fromLTRB(JSpacing.lg, JSpacing.xl, JSpacing.lg, JSpacing.xs),
-      child: Text(
-        label,
-        style: JTextStyle.label.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-          letterSpacing: 0.5,
+      // Lets screen-reader users jump between sections.
+      child: Semantics(
+        header: true,
+        child: Text(
+          label,
+          style: JTextStyle.label.copyWith(
+            color: Theme.of(context).colorScheme.primary,
+            letterSpacing: 0.5,
+          ),
         ),
       ),
     );

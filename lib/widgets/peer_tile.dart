@@ -22,7 +22,12 @@ class PeerTile extends StatelessWidget {
 
     return Semantics(
       label: peer.signalStrength != null
-          ? l.peerSemanticWithSignal(peer.nickname, connectedStr, peer.signalStrength!.label)
+          ? l.peerSemanticWithSignal(
+              peer.nickname,
+              connectedStr,
+              // SignalStrength.label is Korean-only; use the localized label.
+              _signalLabel(peer.signalStrength!, l),
+            )
           : l.peerSemantic(peer.nickname, connectedStr),
       child: ListTile(
         onTap: onTap,
@@ -31,7 +36,9 @@ class PeerTile extends StatelessWidget {
             CircleAvatar(
               backgroundColor: JColors.avatarColor(peer.id),
               child: Text(
-                peer.nickname.isNotEmpty ? peer.nickname[0] : '?',
+                // First grapheme, not first UTF-16 unit: an emoji-leading
+                // nickname would otherwise yield a lone surrogate and throw.
+                peer.nickname.isNotEmpty ? peer.nickname.characters.first : '?',
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onPrimary,
                   fontWeight: FontWeight.bold,
@@ -66,6 +73,8 @@ class PeerTile extends StatelessWidget {
         ),
         subtitle: Text(
           _subtitle(peer, l),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: JTextStyle.caption.copyWith(
             color: colors.onSurface.withValues(alpha: 0.6),
           ),
@@ -104,37 +113,29 @@ class _SignalIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
 
-    final (icon, color, label) = switch (strength) {
-      SignalStrength.excellent => (
-          Icons.signal_cellular_alt,
-          JColors.connected,
-          l.signalVeryStrong,
-        ),
-      SignalStrength.good => (
-          Icons.signal_cellular_alt_2_bar,
-          JColors.connected,
-          l.signalStrong,
-        ),
-      SignalStrength.fair => (
-          Icons.signal_cellular_alt_2_bar,
-          JColors.warning,
-          l.signalMedium,
-        ),
-      SignalStrength.weak => (
-          Icons.signal_cellular_alt_1_bar,
-          JColors.emergency,
-          l.signalWeak,
-        ),
+    final (icon, color) = switch (strength) {
+      SignalStrength.excellent => (Icons.signal_cellular_alt, JColors.connected),
+      SignalStrength.good => (Icons.signal_cellular_alt_2_bar, JColors.connected),
+      SignalStrength.fair => (Icons.signal_cellular_alt_2_bar, JColors.warning),
+      SignalStrength.weak => (Icons.signal_cellular_alt_1_bar, JColors.emergency),
       SignalStrength.veryWeak => (
           Icons.signal_cellular_connected_no_internet_0_bar,
           JColors.emergency,
-          l.signalVeryWeak,
         ),
     };
 
     return Semantics(
-      label: label,
+      label: _signalLabel(strength, l),
       child: Icon(icon, size: JIconSize.md, color: color),
     );
   }
 }
+
+String _signalLabel(SignalStrength strength, AppLocalizations l) =>
+    switch (strength) {
+      SignalStrength.excellent => l.signalVeryStrong,
+      SignalStrength.good => l.signalStrong,
+      SignalStrength.fair => l.signalMedium,
+      SignalStrength.weak => l.signalWeak,
+      SignalStrength.veryWeak => l.signalVeryWeak,
+    };

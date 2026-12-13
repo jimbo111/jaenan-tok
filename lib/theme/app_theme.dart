@@ -45,6 +45,34 @@ class JColors {
   static Color avatarColor(String id) {
     return avatarPalette[id.hashCode.abs() % avatarPalette.length];
   }
+
+  /// Returns [color], lightened or darkened just enough to reach
+  /// [minContrast] (WCAG ratio) against [background].
+  ///
+  /// The status colors above are tuned for light surfaces; on dark surfaces
+  /// several of them (searching, connected, disconnected) fall below 4.5:1
+  /// for small text. The hue is kept so the state color stays recognizable.
+  static Color legibleOn(
+    Color color,
+    Color background, {
+    double minContrast = 4.5,
+  }) {
+    final bgLum = background.computeLuminance();
+    double contrast(Color c) {
+      final l = c.computeLuminance();
+      final hi = l > bgLum ? l : bgLum;
+      final lo = l > bgLum ? bgLum : l;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    if (contrast(color) >= minContrast) return color;
+    final target = bgLum < 0.5 ? Colors.white : Colors.black;
+    for (var t = 0.1; t < 1.0; t += 0.1) {
+      final candidate = Color.lerp(color, target, t)!;
+      if (contrast(candidate) >= minContrast) return candidate;
+    }
+    return target;
+  }
 }
 
 // ---------------------------------------------------------------------------

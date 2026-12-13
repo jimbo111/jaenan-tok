@@ -236,7 +236,15 @@ class _TrayCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: JSpacing.lg),
-                Flexible(child: child),
+                // Scroll instead of overflowing with large text. Clamping
+                // physics only claims the drag when content actually
+                // overflows, so drag-to-dismiss keeps working otherwise.
+                Flexible(
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    child: child,
+                  ),
+                ),
               ],
             ),
           ),

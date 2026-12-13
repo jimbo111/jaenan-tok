@@ -7,6 +7,7 @@ import '../core/crypto/identity_service.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/mesh_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/reduced_motion.dart';
 import 'legal_screen.dart';
 
 // ---------------------------------------------------------------------------
@@ -290,7 +291,10 @@ class _Page1Intro extends StatelessWidget {
             children: [
               // 브랜드 로고 — 그라디언트 배경 + 메시 아이콘 레이어
               _BrandLogo(colors: colors)
-                  .animate(onPlay: (c) => c.repeat(reverse: true))
+                  .animateUnlessReduced(
+                    context,
+                    onPlay: (c) => c.repeat(reverse: true),
+                  )
                   .shimmer(
                     duration: 2400.ms,
                     color: colors.primary.withValues(alpha: 0.15),
@@ -304,7 +308,7 @@ class _Page1Intro extends StatelessWidget {
                   color: colors.primary,
                 ),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 100.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 100.ms),
               const SizedBox(height: JSpacing.lg),
@@ -315,7 +319,7 @@ class _Page1Intro extends StatelessWidget {
                 style: JTextStyle.titleMedium,
                 textAlign: TextAlign.center,
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 200.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 200.ms),
               const SizedBox(height: JSpacing.xxl),
@@ -328,7 +332,7 @@ class _Page1Intro extends StatelessWidget {
                 accentColor: colors.primary,
                 colors: colors,
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 300.ms)
                   .slideY(begin: 0.12, end: 0, duration: 400.ms, delay: 300.ms),
               const SizedBox(height: JSpacing.md),
@@ -339,7 +343,7 @@ class _Page1Intro extends StatelessWidget {
                 accentColor: JColors.connected,
                 colors: colors,
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 400.ms)
                   .slideY(begin: 0.12, end: 0, duration: 400.ms, delay: 400.ms),
               const SizedBox(height: JSpacing.md),
@@ -350,7 +354,7 @@ class _Page1Intro extends StatelessWidget {
                 accentColor: JColors.searching,
                 colors: colors,
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 500.ms)
                   .slideY(begin: 0.12, end: 0, duration: 400.ms, delay: 500.ms),
             ],
@@ -408,7 +412,7 @@ class _BrandLogo extends StatelessWidget {
         ],
       ),
     )
-        .animate()
+        .animateUnlessReduced(context)
         .fadeIn(duration: 500.ms)
         .scale(begin: const Offset(0.8, 0.8), end: const Offset(1, 1), duration: 500.ms, curve: Curves.easeOutBack);
   }
@@ -530,7 +534,7 @@ class _Page2Nickname extends StatelessWidget {
                   ),
                 ),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms)
                   .scale(
                     begin: const Offset(0.8, 0.8),
@@ -544,7 +548,7 @@ class _Page2Nickname extends StatelessWidget {
                 l.onboardingSetNicknameTitle,
                 style: JTextStyle.displayMedium,
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 100.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 100.ms),
               const SizedBox(height: JSpacing.sm),
@@ -554,7 +558,7 @@ class _Page2Nickname extends StatelessWidget {
                   color: colors.onSurface.withValues(alpha: JOpacity.secondary),
                 ),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 200.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 200.ms),
               const SizedBox(height: JSpacing.xxxl),
@@ -571,7 +575,7 @@ class _Page2Nickname extends StatelessWidget {
                   counterText: '',
                 ),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 300.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 300.ms),
               const SizedBox(height: JSpacing.sm),
@@ -645,7 +649,7 @@ class _Page3Consent extends StatelessWidget {
                   ),
                 ),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms)
                   .scale(
                     begin: const Offset(0.8, 0.8),
@@ -659,7 +663,7 @@ class _Page3Consent extends StatelessWidget {
                 l.onboardingTermsTitle,
                 style: JTextStyle.displayMedium,
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 100.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 100.ms),
               const SizedBox(height: JSpacing.sm),
@@ -669,19 +673,20 @@ class _Page3Consent extends StatelessWidget {
                   color: colors.onSurface.withValues(alpha: JOpacity.secondary),
                 ),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 200.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 200.ms),
               const SizedBox(height: JSpacing.xxl),
 
               // 전체 동의
-              Container(
-                decoration: BoxDecoration(
-                  color: _allAgreed
-                      ? colors.primaryContainer
-                      : colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(JRadius.md),
-                ),
+              // Material, not a colored Container: ListTile paints its ink on
+              // the nearest Material, so a DecoratedBox in between hid the
+              // splash and tripped a ListTile assertion in debug builds.
+              Material(
+                color: _allAgreed
+                    ? colors.primaryContainer
+                    : colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(JRadius.md),
                 child: CheckboxListTile(
                   title: Text(
                     l.agreeAll,
@@ -701,7 +706,7 @@ class _Page3Consent extends StatelessWidget {
                   ),
                 ),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 300.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 300.ms),
               const SizedBox(height: JSpacing.sm),
@@ -713,7 +718,7 @@ class _Page3Consent extends StatelessWidget {
                 onChanged: onTermsChanged,
                 onViewTap: () => onOpenLegal('terms'),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 380.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 380.ms),
               const SizedBox(height: JSpacing.xs),
@@ -723,7 +728,7 @@ class _Page3Consent extends StatelessWidget {
                 onChanged: onPrivacyChanged,
                 onViewTap: () => onOpenLegal('privacy'),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 460.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 460.ms),
               const SizedBox(height: JSpacing.xs),
@@ -733,7 +738,7 @@ class _Page3Consent extends StatelessWidget {
                 onChanged: onGuidelinesChanged,
                 onViewTap: () => onOpenLegal('guidelines'),
               )
-                  .animate()
+                  .animateUnlessReduced(context)
                   .fadeIn(duration: 400.ms, delay: 540.ms)
                   .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 540.ms),
 
@@ -771,21 +776,40 @@ class _ConsentItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context)!;
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(JRadius.sm),
-      ),
+    return Material(
+      color: colors.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(JRadius.sm),
+      clipBehavior: Clip.antiAlias,
       child: Row(
         children: [
-          Checkbox(
-            value: agreed,
-            onChanged: onChanged,
-          ),
+          // The whole label toggles the checkbox, and MergeSemantics gives the
+          // checkbox its label; previously screen readers announced an
+          // unlabeled checkbox and only the 40dp box itself was tappable.
+          // "View" stays a separate button.
           Expanded(
-            child: Text(
-              title,
-              style: JTextStyle.bodyMedium,
+            child: MergeSemantics(
+              child: InkWell(
+                onTap: () => onChanged(!agreed),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: agreed,
+                      onChanged: onChanged,
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: JSpacing.md,
+                        ),
+                        child: Text(
+                          title,
+                          style: JTextStyle.bodyMedium,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
           TextButton(

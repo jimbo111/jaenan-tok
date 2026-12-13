@@ -44,20 +44,25 @@ class _EmptyStateState extends State<EmptyState> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final duration = (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+        ? Duration.zero
+        : JDuration.slow;
 
+    // Scrollable so the column does not overflow when the keyboard is open,
+    // in landscape, or with large text; still centered when it fits.
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: JSpacing.xxxl),
         child: AnimatedOpacity(
           opacity: _visible ? 1.0 : 0.0,
-          duration: JDuration.slow,
+          duration: duration,
           curve: Curves.easeOut,
           child: AnimatedSlide(
             offset: _settled ? Offset.zero : const Offset(0, 0.08),
-            duration: JDuration.slow,
+            duration: duration,
             curve: Curves.easeOut,
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 // Circular background container makes the icon visible in dark mode
                 Container(

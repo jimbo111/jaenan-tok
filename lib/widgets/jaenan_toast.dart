@@ -68,8 +68,10 @@ class _JaenanToastHostState extends State<JaenanToastHost> {
 
   static _JaenanToastHostState _of(BuildContext context) {
     final state = context.findAncestorStateOfType<_JaenanToastHostState>();
-    assert(state != null,
-        'JaenanToast.show requires a JaenanToastHost ancestor');
+    assert(
+      state != null,
+      'JaenanToast.show requires a JaenanToastHost ancestor',
+    );
     return state!;
   }
 
@@ -100,6 +102,16 @@ class _JaenanToastHostState extends State<JaenanToastHost> {
   }
 
   @override
+  void dispose() {
+    // Pending auto-dismiss timers would otherwise call setState on a
+    // disposed host.
+    for (final t in _toasts) {
+      t.timer?.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
@@ -107,10 +119,7 @@ class _JaenanToastHostState extends State<JaenanToastHost> {
         // Toast layer — hit-test only where toasts are painted.
         IgnorePointer(
           ignoring: _toasts.isEmpty,
-          child: _ToastStack(
-            toasts: List.of(_toasts),
-            onDismiss: dismissById,
-          ),
+          child: _ToastStack(toasts: List.of(_toasts), onDismiss: dismissById),
         ),
       ],
     );
@@ -131,7 +140,11 @@ class _ToastStack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
+    // Sit above the keyboard when it is open; otherwise above the home
+    // indicator. Without this an incoming SOS toast is hidden while typing.
+    final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
+    final padding = MediaQuery.paddingOf(context).bottom;
+    final bottomInset = viewInsets > padding ? viewInsets : padding;
     return Stack(
       children: [
         // Render newest last so it paints on top.
@@ -141,7 +154,7 @@ class _ToastStack extends StatelessWidget {
             toast: toasts[i],
             depth: i,
             hidden: i >= _maxVisible,
-            bottomInset: media.padding.bottom,
+            bottomInset: bottomInset,
             onDismiss: () => onDismiss(toasts[i].id),
           ),
       ],
@@ -172,6 +185,7 @@ class _StackedToastItem extends StatefulWidget {
 class _StackedToastItemState extends State<_StackedToastItem>
     with TickerProviderStateMixin {
   late final AnimationController _entry;
+  late final AnimationController _swipeOut;
   double _dragX = 0;
   bool _dismissing = false;
 
@@ -181,12 +195,31 @@ class _StackedToastItemState extends State<_StackedToastItem>
     _entry = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 380),
-    )..forward();
+    );
+    _swipeOut = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entry.isDismissed) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        _entry.value = 1;
+      } else {
+        _entry.forward();
+      }
+    }
   }
 
   @override
   void dispose() {
+    // Both controllers are owned by this state so an auto-dismiss that
+    // unmounts the toast mid-swipe cannot leave an active ticker behind.
     _entry.dispose();
+    _swipeOut.dispose();
     super.dispose();
   }
 
@@ -209,25 +242,20 @@ class _StackedToastItemState extends State<_StackedToastItem>
     if (_dismissing) return;
     _dismissing = true;
     // Accelerate the swipe out.
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     final start = _dragX;
-    final ctl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-    );
-    ctl.addListener(() {
-      if (!mounted) return;
-      setState(() => _dragX = start + (-(width + 100) - start) * ctl.value);
+    _swipeOut.addListener(() {
+      setState(
+        () => _dragX = start + (-(width + 100) - start) * _swipeOut.value,
+      );
     });
-    await ctl.forward();
-    ctl.dispose();
-    widget.onDismiss();
+    await _swipeOut.forward().orCancel.catchError((_) {});
+    if (mounted) widget.onDismiss();
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenW = MediaQuery.of(context).size.width;
-    final entryT = Curves.easeOutCubic.transform(_entry.value);
+    final screenW = MediaQuery.sizeOf(context).width;
     // Depth-based offsets: newest sits at baseline; each older peeks upward.
     final depthOffset = widget.depth * 10.0;
     final depthScale = 1.0 - (widget.depth * 0.04).clamp(0.0, 0.2);
@@ -235,29 +263,48 @@ class _StackedToastItemState extends State<_StackedToastItem>
         ? 0.0
         : (1.0 - widget.depth * 0.25).clamp(0.25, 1.0);
 
-    // Entry offset: slide up from below baseline.
-    final entryOffset = (1 - entryT) * 80;
+    final card = Semantics(
+      // Announce new toasts (SOS alerts) and expose the swipe-only dismissal
+      // as an accessibility action.
+      liveRegion: widget.depth == 0,
+      onDismiss: _dismissSwipe,
+      child: GestureDetector(
+        onHorizontalDragUpdate: _onDragUpdate,
+        onHorizontalDragEnd: _onDragEnd,
+        child: _ToastCard(
+          entry: widget.toast.entry,
+          onTap: widget.toast.entry.onTap,
+        ),
+      ),
+    );
 
     return Positioned(
       left: screenW * 0.05,
       right: screenW * 0.05,
       bottom: widget.bottomInset + JSpacing.lg + depthOffset,
-      child: Opacity(
-        opacity: depthOpacity * entryT,
-        child: Transform.translate(
-          offset: Offset(_dragX, entryOffset),
-          child: Transform.scale(
-            alignment: Alignment.bottomCenter,
-            scale: depthScale,
-            child: GestureDetector(
-              onHorizontalDragUpdate: _onDragUpdate,
-              onHorizontalDragEnd: _onDragEnd,
-              child: _ToastCard(
-                entry: widget.toast.entry,
-                onTap: widget.toast.entry.onTap,
+      // Hidden toasts still peek above the stack; keep them from swallowing
+      // taps meant for the app underneath.
+      child: IgnorePointer(
+        ignoring: widget.hidden,
+        child: AnimatedBuilder(
+          animation: _entry,
+          child: card,
+          builder: (context, child) {
+            final entryT = Curves.easeOutCubic.transform(_entry.value);
+            // Entry offset: slide up from below baseline.
+            final entryOffset = (1 - entryT) * 80;
+            return Opacity(
+              opacity: depthOpacity * entryT,
+              child: Transform.translate(
+                offset: Offset(_dragX, entryOffset),
+                child: Transform.scale(
+                  alignment: Alignment.bottomCenter,
+                  scale: depthScale,
+                  child: child,
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

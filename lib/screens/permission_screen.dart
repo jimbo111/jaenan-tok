@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/mesh_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/reduced_motion.dart';
 
 /// 블루투스 권한 요청 화면
 ///
@@ -21,58 +22,97 @@ class PermissionScreen extends ConsumerStatefulWidget {
   ConsumerState<PermissionScreen> createState() => _PermissionScreenState();
 }
 
-class _PermissionScreenState extends ConsumerState<PermissionScreen> {
+class _PermissionScreenState extends ConsumerState<PermissionScreen>
+    with WidgetsBindingObserver {
   bool _requesting = false;
   bool _permanentlyDenied = false;
 
+  // BLE 권한만 필수 — 알림 거부는 허용 (포그라운드 서비스는 여전히 작동)
+  static const _blePermissions = [
+    Permission.bluetoothScan,
+    Permission.bluetoothAdvertise,
+    Permission.bluetoothConnect,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // After "Open settings" the user grants the permission in the system app
+    // and comes back. Without re-checking here the screen stays on
+    // "Open settings" forever and the only way out is restarting the app.
+    if (state == AppLifecycleState.resumed && _permanentlyDenied) {
+      _recheckAfterSettings();
+    }
+  }
+
+  Future<void> _recheckAfterSettings() async {
+    try {
+      final statuses = await Future.wait(_blePermissions.map((p) => p.status));
+      if (!mounted) return;
+      if (statuses.every((s) => s.isGranted)) {
+        ref.read(blePermissionProvider.notifier).markGranted();
+      } else if (!statuses.any((s) => s.isPermanentlyDenied)) {
+        // The user reset the permission to "ask"; offer the request again.
+        setState(() => _permanentlyDenied = false);
+      }
+    } catch (_) {
+      // Status lookup failed; keep the current screen state.
+    }
+  }
+
   Future<void> _requestPermissions() async {
+    if (_requesting) return;
     setState(() {
       _requesting = true;
       _permanentlyDenied = false;
     });
 
-    bool granted;
+    var granted = false;
+    var permanentlyDenied = false;
+    try {
+      if (Platform.isAndroid) {
+        // Android 12+ 런타임 권한 일괄 요청
+        // POST_NOTIFICATIONS는 Android 13+(API 33)부터 런타임 요청 필요
+        final results = await [
+          ..._blePermissions,
+          Permission.notification,
+        ].request();
 
-    if (Platform.isAndroid) {
-      // Android 12+ 런타임 권한 일괄 요청
-      // POST_NOTIFICATIONS는 Android 13+(API 33)부터 런타임 요청 필요
-      final results = await [
-        Permission.bluetoothScan,
-        Permission.bluetoothAdvertise,
-        Permission.bluetoothConnect,
-        Permission.notification,
-      ].request();
+        granted =
+            _blePermissions.every((p) => results[p] == PermissionStatus.granted);
 
-      final anyPermanentlyDenied = results.values
-          .any((s) => s == PermissionStatus.permanentlyDenied);
-
-      // BLE 권한만 필수 — 알림 거부는 허용 (포그라운드 서비스는 여전히 작동)
-      final blePermissions = [
-        Permission.bluetoothScan,
-        Permission.bluetoothAdvertise,
-        Permission.bluetoothConnect,
-      ];
-      granted = blePermissions
-          .every((p) => results[p] == PermissionStatus.granted);
-
-      // BLE 권한이 영구 거부된 경우에만 설정 안내
-      final bleAnyPermanentlyDenied = blePermissions
-          .any((p) => results[p] == PermissionStatus.permanentlyDenied);
-
-      if ((bleAnyPermanentlyDenied || anyPermanentlyDenied) && !granted) {
-        setState(() {
-          _permanentlyDenied = true;
-          _requesting = false;
-        });
-        return;
+        // BLE 권한이 영구 거부된 경우에만 설정 안내. A permanently denied
+        // notification permission must not hide a BLE prompt that can still
+        // be shown again.
+        permanentlyDenied = !granted &&
+            _blePermissions
+                .any((p) => results[p] == PermissionStatus.permanentlyDenied);
+      } else {
+        // iOS: 시스템 다이얼로그는 CoreBluetooth 첫 사용 시 자동으로 뜸.
+        // 이 버튼은 단순히 메시 초기화로 진행시키는 역할.
+        granted = true;
       }
-    } else {
-      // iOS: 시스템 다이얼로그는 CoreBluetooth 첫 사용 시 자동으로 뜸.
-      // 이 버튼은 단순히 메시 초기화로 진행시키는 역할.
-      granted = true;
+    } catch (_) {
+      // request() throws if another permission request is in flight; fall
+      // through so the button is re-enabled instead of spinning forever.
     }
 
-    setState(() => _requesting = false);
+    if (!mounted) return;
+    setState(() {
+      _requesting = false;
+      _permanentlyDenied = permanentlyDenied;
+    });
 
     if (granted) {
       ref.read(blePermissionProvider.notifier).markGranted();
@@ -88,216 +128,228 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
     final colors = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context)!;
 
+    // Scrollable with the Spacers preserved: on short screens or with large
+    // text (Android shows four permission rows) the fixed Column overflowed
+    // and pushed the action button off-screen.
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: JSpacing.xxxl, vertical: JSpacing.xxl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const Spacer(flex: 2),
-
-              // 단계 안내 레이블
-              Text(
-                l.permissionHeader,
-                style: JTextStyle.caption.copyWith(
-                  color: colors.tertiary,
-                  letterSpacing: 0.5,
-                ),
-                textAlign: TextAlign.center,
-              )
-                  .animate()
-                  .fadeIn(duration: 400.ms),
-              const SizedBox(height: JSpacing.xl),
-
-              // 권한 아이콘 3개 수평 배열 — 온보딩과 차별화된 레이아웃
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _PermissionIconBadge(
-                    icon: Icons.bluetooth_searching,
-                    color: colors.tertiaryContainer,
-                    iconColor: colors.onTertiaryContainer,
-                  )
-                      .animate()
-                      .fadeIn(duration: 400.ms, delay: 100.ms)
-                      .scale(
-                        begin: const Offset(0.7, 0.7),
-                        end: const Offset(1, 1),
-                        duration: 400.ms,
-                        delay: 100.ms,
-                        curve: Curves.easeOutBack,
-                      ),
-                  const SizedBox(width: JSpacing.lg),
-                  _PermissionIconBadge(
-                    icon: Icons.cell_tower,
-                    color: colors.tertiaryContainer,
-                    iconColor: colors.onTertiaryContainer,
-                    large: true,
-                  )
-                      .animate()
-                      .fadeIn(duration: 400.ms, delay: 50.ms)
-                      .scale(
-                        begin: const Offset(0.7, 0.7),
-                        end: const Offset(1, 1),
-                        duration: 400.ms,
-                        delay: 50.ms,
-                        curve: Curves.easeOutBack,
-                      ),
-                  const SizedBox(width: JSpacing.lg),
-                  _PermissionIconBadge(
-                    icon: Icons.notifications_outlined,
-                    color: colors.tertiaryContainer,
-                    iconColor: colors.onTertiaryContainer,
-                  )
-                      .animate()
-                      .fadeIn(duration: 400.ms, delay: 100.ms)
-                      .scale(
-                        begin: const Offset(0.7, 0.7),
-                        end: const Offset(1, 1),
-                        duration: 400.ms,
-                        delay: 100.ms,
-                        curve: Curves.easeOutBack,
-                      ),
-                ],
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: JSpacing.xxxl, vertical: JSpacing.xxl),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: constraints.maxHeight - JSpacing.xxl * 2,
               ),
-              const SizedBox(height: JSpacing.xxxl),
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const Spacer(flex: 2),
 
-              // 앱 이름
-              Text(
-                l.appTitle,
-                style: JTextStyle.displayLarge,
-              )
-                  .animate()
-                  .fadeIn(duration: 400.ms, delay: 200.ms)
-                  .slideY(begin: 0.08, end: 0, duration: 400.ms, delay: 200.ms),
-              const SizedBox(height: JSpacing.lg),
-
-              // 설명
-              Text(
-                l.permissionSubtitle,
-                style: JTextStyle.titleMedium,
-                textAlign: TextAlign.center,
-              )
-                  .animate()
-                  .fadeIn(duration: 400.ms, delay: 280.ms)
-                  .slideY(begin: 0.08, end: 0, duration: 400.ms, delay: 280.ms),
-              const SizedBox(height: JSpacing.md),
-
-              Text(
-                l.permissionDescription,
-                style: JTextStyle.bodyMediumLoose.copyWith(
-                  color: colors.onSurface.withValues(alpha: JOpacity.elevated),
-                ),
-                textAlign: TextAlign.center,
-              )
-                  .animate()
-                  .fadeIn(duration: 400.ms, delay: 360.ms)
-                  .slideY(begin: 0.08, end: 0, duration: 400.ms, delay: 360.ms),
-              const SizedBox(height: JSpacing.xxxl),
-
-              // 권한 항목 목록 (Android에만 표시)
-              if (Platform.isAndroid) ...[
-                _PermissionItem(
-                  icon: Icons.search,
-                  label: l.permBtScan,
-                  description: l.permBtScanDesc,
-                  colors: colors,
-                )
-                    .animate()
-                    .fadeIn(duration: 400.ms, delay: 440.ms)
-                    .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 440.ms),
-                const SizedBox(height: JSpacing.sm),
-                _PermissionItem(
-                  icon: Icons.cell_tower,
-                  label: l.permBtAdvertise,
-                  description: l.permBtAdvertiseDesc,
-                  colors: colors,
-                )
-                    .animate()
-                    .fadeIn(duration: 400.ms, delay: 510.ms)
-                    .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 510.ms),
-                const SizedBox(height: JSpacing.sm),
-                _PermissionItem(
-                  icon: Icons.link,
-                  label: l.permBtConnect,
-                  description: l.permBtConnectDesc,
-                  colors: colors,
-                )
-                    .animate()
-                    .fadeIn(duration: 400.ms, delay: 580.ms)
-                    .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 580.ms),
-                const SizedBox(height: JSpacing.sm),
-                _PermissionItem(
-                  icon: Icons.notifications_outlined,
-                  label: l.permNotification,
-                  description: l.permNotificationDesc,
-                  colors: colors,
-                )
-                    .animate()
-                    .fadeIn(duration: 400.ms, delay: 650.ms)
-                    .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 650.ms),
-                const SizedBox(height: JSpacing.xxxl),
-              ],
-
-              // 영구 거부 안내
-              if (_permanentlyDenied) ...[
-                Container(
-                  padding: const EdgeInsets.all(JSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer,
-                    borderRadius: BorderRadius.circular(JRadius.md),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.info_outline, color: colors.onErrorContainer),
-                      const SizedBox(width: JSpacing.md),
-                      Expanded(
-                        child: Text(
-                          l.permDeniedError,
-                          style: JTextStyle.bodyMediumLoose.copyWith(
-                            color: colors.onErrorContainer,
-                          ),
-                        ),
+                    // 단계 안내 레이블
+                    Text(
+                      l.permissionHeader,
+                      style: JTextStyle.caption.copyWith(
+                        color: colors.tertiary,
+                        letterSpacing: 0.5,
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: JSpacing.lg),
-              ],
+                      textAlign: TextAlign.center,
+                    )
+                        .animateUnlessReduced(context)
+                        .fadeIn(duration: 400.ms),
+                    const SizedBox(height: JSpacing.xl),
 
-              const Spacer(flex: 3),
-
-              // 주요 액션 버튼
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _requesting
-                      ? null
-                      : (_permanentlyDenied ? _openSettings : _requestPermissions),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: JSpacing.lg),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(JRadius.md),
-                    ),
-                  ),
-                  child: _requesting
-                      ? SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: colors.onPrimary,
-                          ),
+                    // 권한 아이콘 3개 수평 배열 — 온보딩과 차별화된 레이아웃
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _PermissionIconBadge(
+                          icon: Icons.bluetooth_searching,
+                          color: colors.tertiaryContainer,
+                          iconColor: colors.onTertiaryContainer,
                         )
-                      : Text(
-                          _permanentlyDenied ? l.openSettings : l.continue_,
-                          style: JTextStyle.titleMedium,
+                            .animateUnlessReduced(context)
+                            .fadeIn(duration: 400.ms, delay: 100.ms)
+                            .scale(
+                              begin: const Offset(0.7, 0.7),
+                              end: const Offset(1, 1),
+                              duration: 400.ms,
+                              delay: 100.ms,
+                              curve: Curves.easeOutBack,
+                            ),
+                        const SizedBox(width: JSpacing.lg),
+                        _PermissionIconBadge(
+                          icon: Icons.cell_tower,
+                          color: colors.tertiaryContainer,
+                          iconColor: colors.onTertiaryContainer,
+                          large: true,
+                        )
+                            .animateUnlessReduced(context)
+                            .fadeIn(duration: 400.ms, delay: 50.ms)
+                            .scale(
+                              begin: const Offset(0.7, 0.7),
+                              end: const Offset(1, 1),
+                              duration: 400.ms,
+                              delay: 50.ms,
+                              curve: Curves.easeOutBack,
+                            ),
+                        const SizedBox(width: JSpacing.lg),
+                        _PermissionIconBadge(
+                          icon: Icons.notifications_outlined,
+                          color: colors.tertiaryContainer,
+                          iconColor: colors.onTertiaryContainer,
+                        )
+                            .animateUnlessReduced(context)
+                            .fadeIn(duration: 400.ms, delay: 100.ms)
+                            .scale(
+                              begin: const Offset(0.7, 0.7),
+                              end: const Offset(1, 1),
+                              duration: 400.ms,
+                              delay: 100.ms,
+                              curve: Curves.easeOutBack,
+                            ),
+                      ],
+                    ),
+                    const SizedBox(height: JSpacing.xxxl),
+
+                    // 앱 이름
+                    Text(
+                      l.appTitle,
+                      style: JTextStyle.displayLarge,
+                    )
+                        .animateUnlessReduced(context)
+                        .fadeIn(duration: 400.ms, delay: 200.ms)
+                        .slideY(begin: 0.08, end: 0, duration: 400.ms, delay: 200.ms),
+                    const SizedBox(height: JSpacing.lg),
+
+                    // 설명
+                    Text(
+                      l.permissionSubtitle,
+                      style: JTextStyle.titleMedium,
+                      textAlign: TextAlign.center,
+                    )
+                        .animateUnlessReduced(context)
+                        .fadeIn(duration: 400.ms, delay: 280.ms)
+                        .slideY(begin: 0.08, end: 0, duration: 400.ms, delay: 280.ms),
+                    const SizedBox(height: JSpacing.md),
+
+                    Text(
+                      l.permissionDescription,
+                      style: JTextStyle.bodyMediumLoose.copyWith(
+                        color: colors.onSurface.withValues(alpha: JOpacity.elevated),
+                      ),
+                      textAlign: TextAlign.center,
+                    )
+                        .animateUnlessReduced(context)
+                        .fadeIn(duration: 400.ms, delay: 360.ms)
+                        .slideY(begin: 0.08, end: 0, duration: 400.ms, delay: 360.ms),
+                    const SizedBox(height: JSpacing.xxxl),
+
+                    // 권한 항목 목록 (Android에만 표시)
+                    if (Platform.isAndroid) ...[
+                      _PermissionItem(
+                        icon: Icons.search,
+                        label: l.permBtScan,
+                        description: l.permBtScanDesc,
+                        colors: colors,
+                      )
+                          .animateUnlessReduced(context)
+                          .fadeIn(duration: 400.ms, delay: 440.ms)
+                          .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 440.ms),
+                      const SizedBox(height: JSpacing.sm),
+                      _PermissionItem(
+                        icon: Icons.cell_tower,
+                        label: l.permBtAdvertise,
+                        description: l.permBtAdvertiseDesc,
+                        colors: colors,
+                      )
+                          .animateUnlessReduced(context)
+                          .fadeIn(duration: 400.ms, delay: 510.ms)
+                          .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 510.ms),
+                      const SizedBox(height: JSpacing.sm),
+                      _PermissionItem(
+                        icon: Icons.link,
+                        label: l.permBtConnect,
+                        description: l.permBtConnectDesc,
+                        colors: colors,
+                      )
+                          .animateUnlessReduced(context)
+                          .fadeIn(duration: 400.ms, delay: 580.ms)
+                          .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 580.ms),
+                      const SizedBox(height: JSpacing.sm),
+                      _PermissionItem(
+                        icon: Icons.notifications_outlined,
+                        label: l.permNotification,
+                        description: l.permNotificationDesc,
+                        colors: colors,
+                      )
+                          .animateUnlessReduced(context)
+                          .fadeIn(duration: 400.ms, delay: 650.ms)
+                          .slideY(begin: 0.1, end: 0, duration: 400.ms, delay: 650.ms),
+                      const SizedBox(height: JSpacing.xxxl),
+                    ],
+
+                    // 영구 거부 안내
+                    if (_permanentlyDenied) ...[
+                      Container(
+                        padding: const EdgeInsets.all(JSpacing.lg),
+                        decoration: BoxDecoration(
+                          color: colors.errorContainer,
+                          borderRadius: BorderRadius.circular(JRadius.md),
                         ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.info_outline, color: colors.onErrorContainer),
+                            const SizedBox(width: JSpacing.md),
+                            Expanded(
+                              child: Text(
+                                l.permDeniedError,
+                                style: JTextStyle.bodyMediumLoose.copyWith(
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: JSpacing.lg),
+                    ],
+
+                    const Spacer(flex: 3),
+
+                    // 주요 액션 버튼
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _requesting
+                            ? null
+                            : (_permanentlyDenied ? _openSettings : _requestPermissions),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: JSpacing.lg),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(JRadius.md),
+                          ),
+                        ),
+                        child: _requesting
+                            ? SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: colors.onPrimary,
+                                ),
+                              )
+                            : Text(
+                                _permanentlyDenied ? l.openSettings : l.continue_,
+                                style: JTextStyle.titleMedium,
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: JSpacing.lg),
+                  ],
                 ),
               ),
-              const SizedBox(height: JSpacing.lg),
-            ],
+            ),
           ),
         ),
       ),

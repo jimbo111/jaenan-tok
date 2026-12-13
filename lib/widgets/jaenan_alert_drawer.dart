@@ -80,14 +80,22 @@ class _AlertDrawerRoute extends PopupRoute<bool> {
   ) {
     return FadeTransition(
       opacity: animation,
-      child: _JaenanAlertDrawer(
-        title: title,
-        description: description,
-        buttonLabel: buttonLabel,
-        icon: icon,
-        accentColor: accentColor ?? JColors.emergency,
-        onConfirm: () => Navigator.of(context).pop(true),
-        onCancel: () => Navigator.of(context).pop(false),
+      // Same route semantics as AlertDialog: screen readers announce the
+      // title and keep focus inside the drawer.
+      child: Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: title,
+        child: _JaenanAlertDrawer(
+          title: title,
+          description: description,
+          buttonLabel: buttonLabel,
+          icon: icon,
+          accentColor: accentColor ?? JColors.emergency,
+          onConfirm: () => Navigator.of(context).pop(true),
+          onCancel: () => Navigator.of(context).pop(false),
+        ),
       ),
     );
   }
@@ -121,6 +129,9 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
   late final AnimationController _controller;
   late final Animation<double> _progress;
   bool _expanded = false;
+  // Set once the close button starts collapsing the card; the confirm pill
+  // stays tappable during that animation and must not send anymore.
+  bool _closing = false;
 
   static const double _buttonHeight = 52;
   static const double _cardHeight = 300;
@@ -148,7 +159,11 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() => _expanded = true);
-      _controller.forward();
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        _controller.value = 1;
+      } else {
+        _controller.forward();
+      }
     });
   }
 
@@ -159,6 +174,7 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
   }
 
   void _handleTap() {
+    if (_closing) return;
     if (!_expanded) {
       setState(() => _expanded = true);
       _controller.forward();
@@ -168,7 +184,13 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
   }
 
   Future<void> _collapseThen(VoidCallback after) async {
-    await _controller.reverse();
+    if (_closing) return;
+    _closing = true;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.value = 0;
+    } else {
+      await _controller.reverse().orCancel.catchError((_) {});
+    }
     if (mounted) after();
   }
 
@@ -186,6 +208,18 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
     final horizontalInset = (cardW - buttonW) / 2;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    // Grow the card with the user's text size so the title and description
+    // are not clipped behind the confirm pill, but never past the screen.
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final availableH =
+        media.size.height -
+        media.padding.vertical -
+        media.viewInsets.bottom -
+        JSpacing.xxl * 2;
+    final cardH = (_cardHeight * (textScale < 1 ? 1 : textScale)).clamp(
+      _buttonHeight * 2,
+      availableH < _buttonHeight * 2 ? _buttonHeight * 2 : availableH,
+    );
 
     return Center(
       child: AnimatedBuilder(
@@ -198,13 +232,13 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
           final curButtonW = buttonW + (shrunkButtonW - buttonW) * p;
           // Card dimensions.
           final curCardW = buttonW + (cardW - buttonW) * p;
-          final curCardH = _buttonHeight + (_cardHeight - _buttonHeight) * p;
+          final curCardH = _buttonHeight + (cardH - _buttonHeight) * p;
           final padding = horizontalInset * p;
           final radius = 50 - padding;
 
           return SizedBox(
             width: cardW,
-            height: _cardHeight,
+            height: cardH,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -230,7 +264,8 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
                           padding,
                           padding + d * 10,
                           padding,
-                          padding,
+                          // Reserve the strip the confirm pill sits on.
+                          padding * 2 + _buttonHeight,
                         ),
                         child: Opacity(
                           opacity: d,
@@ -263,6 +298,8 @@ class _JaenanAlertDrawerState extends State<_JaenanAlertDrawer>
                         child: Center(
                           child: Text(
                             widget.buttonLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: JTextStyle.bodyLargeSemibold.copyWith(
                               color: Colors.white,
                             ),
@@ -304,44 +341,65 @@ class _CardContent extends StatelessWidget {
     final closeBg = isDark
         ? theme.colorScheme.surfaceContainerHighest
         : const Color(0xFFF3F3F5);
-    final descColor = theme.colorScheme.onSurface
-        .withValues(alpha: JOpacity.secondary);
+    final descColor = theme.colorScheme.onSurface.withValues(
+      alpha: JOpacity.secondary,
+    );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, color: accentColor, size: 44),
-            const Spacer(),
-            Material(
-              color: closeBg,
-              borderRadius: BorderRadius.circular(16),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: onClose,
-                child: SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: theme.colorScheme.onSurface
-                        .withValues(alpha: JOpacity.hint),
+    // Scrolls only when the text does not fit (large text, small screens);
+    // clamping physics leaves short content inert.
+    return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: accentColor, size: 44),
+              const Spacer(),
+              // 32dp visual chip inside a 48dp tap target.
+              Tooltip(
+                message: MaterialLocalizations.of(context).closeButtonTooltip,
+                child: Semantics(
+                  button: true,
+                  child: InkResponse(
+                    onTap: onClose,
+                    radius: 24,
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: closeBg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: JOpacity.hint,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: JSpacing.md),
-        Text(title, style: JTextStyle.titleLarge),
-        const SizedBox(height: JSpacing.sm),
-        Text(
-          description,
-          style: JTextStyle.bodyMedium.copyWith(color: descColor),
-        ),
-      ],
+            ],
+          ),
+          const SizedBox(height: JSpacing.md),
+          Text(title, style: JTextStyle.titleLarge),
+          const SizedBox(height: JSpacing.sm),
+          Text(
+            description,
+            style: JTextStyle.bodyMedium.copyWith(color: descColor),
+          ),
+        ],
+      ),
     );
   }
 }

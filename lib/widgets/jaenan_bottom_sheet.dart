@@ -33,7 +33,15 @@ Future<T?> showJaenanBottomSheet<T>({
             ),
           ),
           const SizedBox(height: JSpacing.md),
-          builder(ctx),
+          // Scroll instead of overflowing when the content is taller than
+          // the screen (large text, landscape). Clamping physics keeps short
+          // content from claiming the drag, so drag-to-dismiss still works.
+          Flexible(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: builder(ctx),
+            ),
+          ),
           const SizedBox(height: JSpacing.sm),
         ],
       ),
