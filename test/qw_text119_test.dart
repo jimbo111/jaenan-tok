@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -38,6 +39,17 @@ void main() {
       expect('$uri', 'sms:119?body=%5BSOS%5D%20a%20b%0Ac%26d%3De%2Bf');
       expect(uri.scheme, 'sms');
       expect(uri.path, '119');
+    });
+
+    test('iOS separates the body with & and other platforms with ?', () {
+      expect('${emergencySmsUri('a b', platform: TargetPlatform.iOS)}',
+          'sms:119&body=a%20b');
+      expect('${emergencySmsUri('a b', platform: TargetPlatform.android)}',
+          'sms:119?body=a%20b');
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      expect('${emergencySmsUri('a b')}', 'sms:119&body=a%20b');
+      debugDefaultTargetPlatformOverride = null;
     });
 
     test('URI body decodes back to the exact report', () {

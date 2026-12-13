@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../core/location/geo_text.dart';
@@ -23,10 +24,18 @@ String emergencySmsBody(Position? position) {
 
 /// `sms:` URI that opens the SMS app with [number] and [body] filled in.
 ///
+/// iOS only prefills the body when it follows `&`; Android expects `?`.
 /// The body is percent-encoded by hand: [Uri.new] with `queryParameters`
 /// encodes spaces as `+`, which SMS apps show literally.
-Uri emergencySmsUri(String body, {String number = emergencySmsNumber}) =>
-    Uri.parse('sms:$number?body=${Uri.encodeComponent(body)}');
+Uri emergencySmsUri(
+  String body, {
+  String number = emergencySmsNumber,
+  TargetPlatform? platform,
+}) {
+  final separator =
+      (platform ?? defaultTargetPlatform) == TargetPlatform.iOS ? '&' : '?';
+  return Uri.parse('sms:$number${separator}body=${Uri.encodeComponent(body)}');
+}
 
 /// `tel:` URI that opens the dialer on [number], for when no SMS app opens.
 Uri emergencyCallUri({String number = emergencySmsNumber}) =>
