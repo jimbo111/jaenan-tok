@@ -3,7 +3,7 @@
   One layer of the App Preview video, rendered by preview.py with headless
   Chrome. The query string picks the layer:
 
-    layer=base     field, red block and the device body (opaque)
+    layer=base     red field and the device body (opaque)
     layer=caption  the headline alone on a transparent page
     layer=mask     white rounded rectangle on black: the screen's shape
 
@@ -14,19 +14,18 @@
 <head>
 <meta charset="utf-8">
 <style>
-  :root { --red: #E53935; --ink: #151010; --field: #EDEEF0; }
+  :root { --red: #E53935; --ink: #140D0C; --paper: #FFFFFF; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
   body { font-family: "Pretendard", "Apple SD Gothic Neo", sans-serif; }
-  .base { background: var(--field); }
+  .base { background: var(--red); }
   .mask { background: #000; }
-  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: var(--red); }
   .device { position: absolute; background: var(--ink); }
   .screen { position: absolute; inset: 0; background: #fff; }
   h1 {
     position: absolute; left: 0; right: 0; top: 0;
     display: flex; align-items: center; justify-content: center;
-    text-align: center; color: var(--ink); font-weight: 900;
+    text-align: center; color: var(--paper); font-weight: 900;
     line-height: 1.06; letter-spacing: -0.025em; white-space: pre-line;
   }
 </style>
@@ -53,8 +52,6 @@
     screen.style.borderRadius = n("r") + "px";
     document.body.appendChild(screen);
   } else if (layer === "base") {
-    const band = document.createElement("div");
-    band.className = "band";
     const device = document.createElement("div");
     device.className = "device";
     const b = n("bezel");
@@ -63,7 +60,7 @@
       width: n("vw") + 2 * b + "px", height: n("vh") + 2 * b + "px",
       borderRadius: n("r") + b + "px",
     });
-    document.body.append(band, device);
+    document.body.append(device);
   } else {
     const h1 = document.createElement("h1");
     h1.textContent = q.get("h1").replaceAll("|", "\n");
