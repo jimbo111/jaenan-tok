@@ -65,7 +65,7 @@ class MeshManager implements BleMeshDelegate {
   Stream<MeshMessage> get sosAlertStream => _sosController.stream;
 
   /// 긴급 채널 ID — 나가기 금지
-  static const String emergencyChannelId = '#긴급';
+  static const String emergencyChannelId = MeshConstants.emergencyChannel;
 
   // -- 상태 --
   static const int _maxInMemoryMessages = 2000;

@@ -78,6 +78,10 @@ class MeshConstants {
   /// 기본 채널
   static const String defaultChannel = 'lobby';
 
+  /// Emergency (SOS) channel. Always plaintext, so a relay can recognize
+  /// its packets and give them their own relay budget.
+  static const String emergencyChannel = '#긴급';
+
   /// How far ahead of our clock a packet's timestamp may be (seconds).
   ///
   /// Phones in a disaster have no network time and their clocks drift or are

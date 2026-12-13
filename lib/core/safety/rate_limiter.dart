@@ -29,6 +29,9 @@ class RateLimiter {
   /// 글로벌 릴레이 카운터
   final List<int> _relayHistory = [];
 
+  /// Emergency relays that did not fit the global budget.
+  final List<int> _emergencyRelayHistory = [];
+
   /// Signature checks started in the current window: in total, and per
   /// arrival link.
   final List<int> _verifyHistory = [];
@@ -51,6 +54,12 @@ class RateLimiter {
 
   /// 글로벌 릴레이 예산 (분당)
   static const int maxRelaysPerMinute = 300;
+
+  /// Relays per minute set aside for emergency channel packets (SOS), used
+  /// only once [maxRelaysPerMinute] is spent. A busy or flooded mesh can
+  /// therefore not crowd an SOS out of the relay budget. Small on purpose:
+  /// the channel is plaintext, so anyone can mark a packet as emergency.
+  static const int maxEmergencyRelaysPerMinute = 60;
 
   /// Signature checks per window for packets (content and announces) that
   /// arrived over one link. A link is the one thing about an unverified
@@ -109,15 +118,25 @@ class RateLimiter {
   }
 
   /// 릴레이를 허용하는지 확인 (글로벌 예산)
-  bool allowRelay() {
+  ///
+  /// An [emergency] packet draws on the global budget like any other and,
+  /// when that is spent, on its own reserve.
+  bool allowRelay({bool emergency = false}) {
     final now = _nowMicros();
     final cutoff = now - _relayWindowMicros;
 
     _relayHistory.removeWhere((t) => t < cutoff);
+    if (_relayHistory.length < maxRelaysPerMinute) {
+      _relayHistory.add(now);
+      return true;
+    }
+    if (!emergency) return false;
 
-    if (_relayHistory.length >= maxRelaysPerMinute) return false;
-
-    _relayHistory.add(now);
+    _emergencyRelayHistory.removeWhere((t) => t < cutoff);
+    if (_emergencyRelayHistory.length >= maxEmergencyRelaysPerMinute) {
+      return false;
+    }
+    _emergencyRelayHistory.add(now);
     return true;
   }
 
@@ -173,6 +192,7 @@ class RateLimiter {
   void debugReset() {
     _peerHistory.clear();
     _relayHistory.clear();
+    _emergencyRelayHistory.clear();
     _verifyHistory.clear();
     _linkVerifyHistory.clear();
     _blacklist.clear();

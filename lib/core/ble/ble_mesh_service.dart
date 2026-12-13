@@ -1289,7 +1289,7 @@ class BleMeshService {
     }
     if (!hasAnyConnectedPeer && debugRelaySink == null) return;
     if (_relayed.isProcessed(packet.signedId)) return;
-    if (!_rateLimiter.allowRelay()) return;
+    if (!_rateLimiter.allowRelay(emergency: _isEmergency(packet))) return;
     _relayed.markProcessed(packet.signedId);
 
     final relayed = packet.decrementTtl();
@@ -1312,6 +1312,15 @@ class BleMeshService {
     // Peripheral 경로 (발신자 제외 불가 — deviceId ≠ peerId)
     _peripheral.notifyAll(data);
   }
+
+  /// Whether [packet] is a message on the emergency channel. That channel
+  /// is always plaintext, so its packets can be told apart without a key.
+  /// A fragment does not show its channel and is never one.
+  static bool _isEmergency(MeshPacket packet) =>
+      packet.type == MessageType.message &&
+      packet.recipientId == null &&
+      PayloadCodec.decodeTextMessage(packet.payload)?.channelId ==
+          MeshConstants.emergencyChannel;
 
   // -- 어댑터 상태 --
 
