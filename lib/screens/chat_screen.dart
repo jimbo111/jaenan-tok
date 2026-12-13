@@ -794,6 +794,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final text = LocationService.instance.locationShareMessage(
         position.latitude,
         position.longitude,
+        accuracy: position.accuracy,
       );
 
       await _send(text);

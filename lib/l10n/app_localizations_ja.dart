@@ -775,4 +775,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get messageOptionsAction => 'メッセージオプションを開く';
+
+  @override
+  String get openInMaps => '地図で開く';
+
+  @override
+  String get mapsOpenFailed => '地図アプリを開けませんでした';
 }

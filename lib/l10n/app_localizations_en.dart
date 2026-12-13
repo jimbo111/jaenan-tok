@@ -796,4 +796,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messageOptionsAction => 'Open message options';
+
+  @override
+  String get openInMaps => 'Open in Maps';
+
+  @override
+  String get mapsOpenFailed => 'Couldn\'t open a maps app';
 }

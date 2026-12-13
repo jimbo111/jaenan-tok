@@ -1,5 +1,7 @@
 import 'package:geolocator/geolocator.dart';
 
+import 'geo_text.dart';
+
 /// GPS 위치 서비스
 ///
 /// 권한 요청과 위치 조회를 단일 진입점으로 제공합니다.
@@ -66,29 +68,33 @@ class LocationService {
     }
   }
 
-  /// 위도/경도를 Google Maps 딥링크 URL로 변환합니다.
-  String mapsUrl(double lat, double lng) =>
-      'https://maps.google.com/maps?q=${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}';
+  /// "lat,lng" with six decimals (about 0.1 m).
+  static String _coords(double lat, double lng) => GeoPoint(lat, lng).compact;
 
-  /// SOS 메시지 포맷 (위치 포함)
-  String sosMessageWithLocation(double lat, double lng) {
-    final url = mapsUrl(lat, lng);
-    final latStr = lat.toStringAsFixed(6);
-    final lngStr = lng.toStringAsFixed(6);
-    return '[SOS] 구조 요청! 도움이 필요합니다!\n'
-        '📍 위치: $latStr, $lngStr\n'
-        '$url';
+  /// " ±15m" for a usable accuracy radius, otherwise empty. Capped at four
+  /// digits so the text length has a fixed upper bound.
+  static String _accuracySuffix(double? meters) {
+    if (meters == null || !meters.isFinite || meters <= 0) return '';
+    return ' ±${meters.round().clamp(1, 9999)}m';
   }
 
-  /// SOS 메시지 포맷 (위치 불가)
-  static const String sosMessageNoLocation =
-      '[SOS] 구조 요청! 도움이 필요합니다! (위치 확인 불가)';
+  /// SOS text with a position, e.g. `[SOS] 구조 요청 37.566535,126.977969 ±15m`.
+  ///
+  /// Wire format, not UI text: it must stay within [sosMaxBytes] so the
+  /// packet fits a single BLE write to v1.0.1 peers, and it must keep the
+  /// literal `[SOS]` tag, which every version uses to detect an SOS. The
+  /// receiver turns the coordinates into a map action, so no URL is sent.
+  String sosMessageWithLocation(double lat, double lng, {double? accuracy}) =>
+      '[SOS] 구조 요청 ${_coords(lat, lng)}${_accuracySuffix(accuracy)}';
 
-  /// 채팅 위치 공유 메시지 포맷
-  String locationShareMessage(double lat, double lng) {
-    final url = mapsUrl(lat, lng);
-    final latStr = lat.toStringAsFixed(6);
-    final lngStr = lng.toStringAsFixed(6);
-    return '📍 내 위치: $latStr, $lngStr\n$url';
-  }
+  /// Largest SOS text, in UTF-8 bytes, that fits one 182-byte BLE write on
+  /// the emergency channel: 182 - 86 (packet overhead) - 2 - 7 (channel id).
+  static const int sosMaxBytes = 87;
+
+  /// SOS text when no position is available.
+  static const String sosMessageNoLocation = '[SOS] 구조 요청 (위치 확인 불가)';
+
+  /// Location-share text, e.g. `📍 내 위치 37.566535,126.977969 ±15m`.
+  String locationShareMessage(double lat, double lng, {double? accuracy}) =>
+      '📍 내 위치 ${_coords(lat, lng)}${_accuracySuffix(accuracy)}';
 }

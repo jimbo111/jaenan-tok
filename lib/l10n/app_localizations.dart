@@ -1553,6 +1553,18 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'메시지 옵션 열기'**
   String get messageOptionsAction;
+
+  /// No description provided for @openInMaps.
+  ///
+  /// In ko, this message translates to:
+  /// **'지도에서 열기'**
+  String get openInMaps;
+
+  /// No description provided for @mapsOpenFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'지도 앱을 열 수 없습니다'**
+  String get mapsOpenFailed;
 }
 
 class _AppLocalizationsDelegate

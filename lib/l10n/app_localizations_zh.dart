@@ -772,4 +772,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get messageOptionsAction => '打开消息选项';
+
+  @override
+  String get openInMaps => '在地图中打开';
+
+  @override
+  String get mapsOpenFailed => '无法打开地图应用';
 }

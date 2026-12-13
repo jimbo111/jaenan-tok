@@ -359,5 +359,7 @@
   "peerLeft": "{nickname} 已离开",
   "reportFailed": "无法保存举报——请稍后重试",
   "exportFailed": "无法导出数据——请稍后重试",
-  "messageOptionsAction": "打开消息选项"
+  "messageOptionsAction": "打开消息选项",
+  "openInMaps": "在地图中打开",
+  "mapsOpenFailed": "无法打开地图应用"
 }

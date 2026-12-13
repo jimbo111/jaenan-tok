@@ -359,5 +359,7 @@
   "peerLeft": "{nickname}さんが退出しました",
   "reportFailed": "通報を保存できませんでした — しばらくしてから再試行してください",
   "exportFailed": "データをエクスポートできませんでした — しばらくしてから再試行してください",
-  "messageOptionsAction": "メッセージオプションを開く"
+  "messageOptionsAction": "メッセージオプションを開く",
+  "openInMaps": "地図で開く",
+  "mapsOpenFailed": "地図アプリを開けませんでした"
 }

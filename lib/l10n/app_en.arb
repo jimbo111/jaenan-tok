@@ -359,5 +359,7 @@
   "peerLeft": "{nickname} left",
   "reportFailed": "Could not save the report — please try again",
   "exportFailed": "Could not export data — please try again",
-  "messageOptionsAction": "Open message options"
+  "messageOptionsAction": "Open message options",
+  "openInMaps": "Open in Maps",
+  "mapsOpenFailed": "Couldn't open a maps app"
 }

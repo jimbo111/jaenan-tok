@@ -192,6 +192,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         sosText = LocationService.instance.sosMessageWithLocation(
           position.latitude,
           position.longitude,
+          accuracy: position.accuracy,
         );
       } else {
         sosText = LocationService.sosMessageNoLocation;

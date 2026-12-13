@@ -776,4 +776,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get messageOptionsAction => '메시지 옵션 열기';
+
+  @override
+  String get openInMaps => '지도에서 열기';
+
+  @override
+  String get mapsOpenFailed => '지도 앱을 열 수 없습니다';
 }

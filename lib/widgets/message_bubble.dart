@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import '../core/location/geo_text.dart';
+import '../features/emergency/external_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../models/message.dart';
 import '../theme/app_theme.dart';
@@ -35,6 +37,9 @@ class MessageBubble extends StatelessWidget {
     }
 
     final colors = Theme.of(context).colorScheme;
+    final contentColor = isMe ? colors.onPrimary : colors.onSurface;
+    // SOS and location messages carry coordinates as plain text.
+    final point = parseGeoPoint(message.content);
 
     // The menu is otherwise reachable only by a long press, which a screen
     // reader user has no way to discover. The custom action lists it in the
@@ -137,11 +142,11 @@ class MessageBubble extends StatelessWidget {
                           Text(
                             message.content,
                             style: JTextStyle.bodyLarge.copyWith(
-                              color: isMe
-                                  ? colors.onPrimary
-                                  : colors.onSurface,
+                              color: contentColor,
                             ),
                           ),
+                          if (point != null)
+                            _OpenInMapsButton(point: point, color: contentColor),
                           const SizedBox(height: JSpacing.xxs),
                           Row(
                             mainAxisSize: MainAxisSize.min,
@@ -225,6 +230,36 @@ class MessageBubble extends StatelessWidget {
     final hour = time.hour.toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
     return '$hour:$minute';
+  }
+}
+
+/// "Open in Maps" action under a message that contains coordinates.
+class _OpenInMapsButton extends StatelessWidget {
+  const _OpenInMapsButton({required this.point, required this.color});
+
+  final GeoPoint point;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return TextButton.icon(
+      onPressed: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        if (await openInMaps(point)) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(l.mapsOpenFailed)));
+      },
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: JSpacing.xs),
+        textStyle: JTextStyle.bodyMediumSemibold,
+      ),
+      icon: const Icon(Icons.map_outlined, size: JIconSize.md),
+      label: Text(l.openInMaps),
+    );
   }
 }
 
