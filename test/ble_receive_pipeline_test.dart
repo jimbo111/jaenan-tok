@@ -195,6 +195,20 @@ void main() {
       expect(delegate.messages.single.senderId, peer.id);
     });
 
+    test('a sender without a nickname is shown by its peer ID prefix',
+        () async {
+      final peer = await newPeer();
+      await service
+          .debugProcessPacket(await peer.sign(peer.announce(nickname: '')));
+      await service.debugProcessPacket(await peer.sign(MeshPacket(
+        type: MessageType.message,
+        senderId: peer.idBytes,
+        payload: PayloadCodec.encodeTextMessage('hello', 'lobby'),
+      )));
+
+      expect(delegate.messages.single.senderNickname, peer.id.substring(0, 8));
+    });
+
     test('message with a bad signature from a known peer is dropped',
         () async {
       final peer = await newPeer();

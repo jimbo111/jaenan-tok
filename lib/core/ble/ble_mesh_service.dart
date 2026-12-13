@@ -878,11 +878,15 @@ class BleMeshService {
       }
     }
 
-    final peer = _activePeers[peerId];
+    // No nickname (none announced, or the peer is gone by now): label the
+    // sender by its short peer ID, which needs no translation.
+    final nickname = _activePeers[peerId]?.nickname ?? '';
     final message = MeshMessage(
       channelId: decoded.channelId,
       senderId: peerId,
-      senderNickname: peer?.nickname ?? '알 수 없음',
+      senderNickname: nickname.isNotEmpty
+          ? nickname
+          : peerId.substring(0, peerId.length.clamp(0, 8)),
       content: decoded.text,
       deliveryStatus: DeliveryStatus.delivered,
     );
