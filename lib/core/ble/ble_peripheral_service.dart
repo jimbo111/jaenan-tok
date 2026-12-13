@@ -169,24 +169,30 @@ class BlePeripheralService {
   /// value on the characteristic and posts the actual notification, so two
   /// overlapping updates both go out carrying the second value: one packet
   /// is lost and the other duplicated.
-  Future<void> notifyAll(Uint8List data, {String? excludeDeviceId}) {
-    if (_subscribedDevices.isEmpty) return Future<void>.value();
+  ///
+  /// Completes with whether at least one subscriber took the packet (false
+  /// when there is none, the queue is full, or every send was skipped or
+  /// failed).
+  Future<bool> notifyAll(Uint8List data, {String? excludeDeviceId}) {
+    if (_subscribedDevices.isEmpty) return Future.value(false);
     if (_pendingNotifies >= maxPendingNotifies) {
       _log('notify queue full — dropping ${data.length}B packet');
-      return Future<void>.value();
+      return Future.value(false);
     }
     _pendingNotifies++;
     final done = _notifyTail.then((_) => _notifyAllNow(data, excludeDeviceId));
-    _notifyTail = done.catchError((Object _) {}).whenComplete(() {
+    _notifyTail =
+        done.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
       _pendingNotifies--;
     });
     return done;
   }
 
-  Future<void> _notifyAllNow(Uint8List data, String? excludeDeviceId) async {
+  Future<bool> _notifyAllNow(Uint8List data, String? excludeDeviceId) async {
     // FIX 6: 반복 중 Set 변경을 막기 위해 스냅샷 사용
     final devices = _subscribedDevices.toList();
     final failedDevices = <String>[];
+    var sent = false;
 
     for (final deviceId in devices) {
       if (deviceId == excludeDeviceId) continue;
@@ -205,6 +211,7 @@ class BlePeripheralService {
         );
         // 성공 시 실패 카운터 리셋
         _failCount.remove(deviceId);
+        sent = true;
       } catch (_) {
         // FIX 6: 연속 실패 횟수 누적 — 3회 초과 시 구독 해제
         final count = (_failCount[deviceId] ?? 0) + 1;
@@ -220,6 +227,7 @@ class BlePeripheralService {
       _subscribedDevices.remove(deviceId);
       _failCount.remove(deviceId);
     }
+    return sent;
   }
 
   /// 특정 디바이스에 데이터 알림 전송

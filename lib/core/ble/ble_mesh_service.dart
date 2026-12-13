@@ -84,6 +84,12 @@ class BleMeshService {
   /// relaying can be tested without a radio.
   @visibleForTesting
   void Function(MeshPacket relayed)? debugRelaySink;
+
+  /// Receives every frame this node originates through [_broadcast] and
+  /// stands in for a link on the send side: it returns whether that link
+  /// took the frame.
+  @visibleForTesting
+  bool Function(Uint8List frame)? debugSendSink;
   final EncryptionService _encryption = EncryptionService.instance;
   final RateLimiter _rateLimiter = RateLimiter.instance;
   final Map<String, List<StreamSubscription>> _deviceSubscriptions = {};
@@ -1295,10 +1301,16 @@ class BleMeshService {
   }
 
   /// Signs and sends [packet] on every link. Returns false when it could not
-  /// be handed to any link (no links, or every write was rejected — e.g. the
-  /// packet is larger than the negotiated MTU).
+  /// be handed to any link (no links, or every write was rejected).
+  ///
+  /// A packet of up to [Fragmentation.maxFrameSize] bytes goes out in one
+  /// write, as it always has. A larger one is still offered whole to every
+  /// link, since a link with a large MTU carries it and that is the only
+  /// form a v1.0.1 peer can read; it is then also sent as fragments, which
+  /// fit every link and so get past small-MTU links further along the path.
+  /// A peer that receives both delivers once (same signedId).
   Future<bool> _broadcast(MeshPacket packet) async {
-    if (!hasAnyConnectedPeer) return false;
+    if (!hasAnyConnectedPeer && debugSendSink == null) return false;
 
     final signed = await _signPacket(packet);
     final data = signed.toBinaryData();
@@ -1308,7 +1320,7 @@ class BleMeshService {
 
     // FIX 4: 스냅샷 후 순회 — 반복 중 맵 변경으로 인한 ConcurrentModificationError 방지
     // Central 경로: 연결된 Peripheral에 write
-    var delivered = false;
+    var delivered = debugSendSink?.call(data) ?? false;
     final centralEntries = _deviceCharacteristics.entries.toList();
     for (final entry in centralEntries) {
       if (await _writeToLink(entry.key, entry.value, data)) delivered = true;
@@ -1320,16 +1332,77 @@ class BleMeshService {
       if (_peripheral.canNotify(data.length)) delivered = true;
       _peripheral.notifyAll(data);
     }
+    if (data.length > Fragmentation.maxFrameSize &&
+        await _sendFragments(signed, data)) {
+      delivered = true;
+    }
     if (!delivered) {
       _log('packet (${data.length}B) not sent on any link — too large for every negotiated MTU or all writes failed');
     }
     return delivered;
   }
 
+  /// Sends [data], the serialized [signed] packet, as fragments on every
+  /// link. Returns true only when every fragment was accepted by at least
+  /// one link; it stops at the first fragment that no link takes, since the
+  /// set can no longer complete anywhere.
+  ///
+  /// Fragments go out one at a time and each is awaited on all links before
+  /// the next, so a long message never has more than one write per link in
+  /// flight. A Central link that fails a fragment is left out for the rest
+  /// of the set instead of waiting on its timeout again.
+  Future<bool> _sendFragments(MeshPacket signed, Uint8List data) async {
+    final pieces = Fragmentation.split(data,
+        senderId: signed.senderId, timestamp: signed.timestamp);
+    if (pieces == null) return false; // over the fragmentation cap
+    final session = _session;
+
+    final frames = <Uint8List>[];
+    for (final piece in pieces) {
+      final frame = (await _signPacket(piece)).toBinaryData();
+      if (frame == null) return false;
+      frames.add(frame);
+    }
+
+    final failedLinks = <String>{};
+    for (final frame in frames) {
+      if (session != _session) return false; // stopped meanwhile
+      var accepted = debugSendSink?.call(frame) ?? false;
+      final links = _deviceCharacteristics.entries
+          .where((e) => !failedLinks.contains(e.key))
+          .toList();
+      final results = await Future.wait([
+        for (final link in links)
+          _writeToLink(link.key, link.value, frame, acknowledged: true),
+      ]);
+      for (var i = 0; i < links.length; i++) {
+        if (results[i]) {
+          accepted = true;
+        } else {
+          failedLinks.add(links[i].key);
+        }
+      }
+      if (await _peripheral.notifyAll(frame)) accepted = true;
+      if (!accepted) {
+        _log('fragment not accepted by any link — giving up on the set');
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// [acknowledged] asks for a write with response where the peer's
+  /// characteristic offers it (every shipped build does). Used for
+  /// fragments: the peer's stack confirms each one, so none is dropped
+  /// silently from a full buffer, and the wait for the confirmation paces
+  /// the set.
   Future<bool> _writeToLink(
-      String linkKey, BluetoothCharacteristic characteristic, Uint8List data) async {
+      String linkKey, BluetoothCharacteristic characteristic, Uint8List data,
+      {bool acknowledged = false}) async {
     try {
-      await characteristic.write(data, withoutResponse: true);
+      await characteristic.write(data,
+          withoutResponse:
+              !(acknowledged && characteristic.properties.write));
       return true;
     } catch (e) {
       // 스테일 특성 (피어가 연결 해제됐을 수 있음) 또는 MTU 초과

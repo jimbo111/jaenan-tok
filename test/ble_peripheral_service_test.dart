@@ -211,6 +211,28 @@ void main() {
     expect(service.canNotify(600), isFalse);
   });
 
+  test('notifyAll() reports whether any subscriber took the packet',
+      () async {
+    await service.initialize();
+    expect(await service.notifyAll(packet(1)), isFalse); // nobody subscribed
+
+    platform.onSubscription!('small', MeshConstants.characteristicUuid, true, null);
+    platform.onMtu!('small', 182);
+    expect(await service.notifyAll(Uint8List(182)), isTrue);
+    expect(await service.notifyAll(Uint8List(183)), isFalse);
+
+    platform.failingDevices.add('small');
+    expect(await service.notifyAll(packet(2)), isFalse);
+
+    platform.failingDevices.clear();
+    final results = await Future.wait([
+      for (var i = 0; i < BlePeripheralService.maxPendingNotifies + 1; i++)
+        service.notifyAll(packet(3)),
+    ]);
+    expect(results.last, isFalse); // dropped: the queue was full
+    expect(results.first, isTrue);
+  });
+
   test('adapter off clears subscribers and advertising state', () async {
     await service.startAdvertising();
     platform.onSubscription!('dev', MeshConstants.characteristicUuid, true, null);
