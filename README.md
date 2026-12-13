@@ -54,7 +54,7 @@ The BLE, Noise and storage layers are covered by unit tests that run without a r
 
 ## Compatibility with v1.0.1
 
-> This section describes the code in this repository, which is based on v1.0.1. The App Store app is at 1.0.2 or later, whose long-message fragments use a different layout, so builds of this branch cannot exchange long messages with current store builds. Short messages, SOS alerts and DMs are unaffected.
+> This section describes the code in this repository, which is based on v1.0.1. The App Store app is at 1.0.2 or later, whose long-message fragments use a different layout, so builds of this branch cannot exchange long messages with current store builds. Anything that fits in one write, including the SOS alert, is unaffected.
 
 The wire format, GATT UUIDs and Noise handshake are unchanged, so new builds and v1.0.1 devices share one mesh:
 
