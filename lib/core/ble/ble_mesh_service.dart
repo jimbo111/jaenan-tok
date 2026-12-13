@@ -610,11 +610,13 @@ class BleMeshService {
     }
     _dedup.markProcessed(packet.signedId);
 
-    // Step 3: per-sender rate limit (battery-drain DoS). Handshake, announce
-    // and leave packets are exempt.
-    if ((packet.type == MessageType.message ||
-            packet.type == MessageType.channelAnnounce) &&
-        !_rateLimiter.allowMessage(sourcePeerId)) {
+    // Step 3: drop content from a sender that is blacklisted for flooding.
+    // Only verified packets are counted toward that limit (_claimVerified):
+    // the sender ID here is still unauthenticated, and counting it would let
+    // anyone silence a real peer by forging its ID. Handshake, announce and
+    // leave packets are exempt.
+    if (_isRateLimited(packet.type) &&
+        _rateLimiter.isBlacklisted(sourcePeerId)) {
       return;
     }
 
@@ -639,12 +641,15 @@ class BleMeshService {
           // peers that do know the sender (they verify it themselves).
           _holdUnverified(packet, sourcePeerId);
         } else {
+          // Forged packets cost a signature check each and cannot be charged
+          // to anyone, so the checks themselves run on a global budget.
+          if (!_rateLimiter.allowVerification()) return;
           final valid = await IdentityService.instance.verifySignature(
             signature: packet.signature!,
             data: packet.dataToSign,
             publicKey: signingKey,
           );
-          if (!valid || !_claimVerified(packet)) return;
+          if (!valid || !_claimVerified(packet, sourcePeerId)) return;
           await _deliverVerified(packet, sourcePeerId);
         }
     }
@@ -652,12 +657,20 @@ class BleMeshService {
     await _relay(packet, sourcePeerId, viaLink);
   }
 
-  /// Records that [packet]'s signature verified. Returns false if another
-  /// verified packet with the same message id was already handled (the same
-  /// content under a second valid signature), in which case the caller must
-  /// not deliver or relay it. No await between the check and the mark.
-  bool _claimVerified(MeshPacket packet) {
+  static bool _isRateLimited(MessageType type) =>
+      type == MessageType.message || type == MessageType.channelAnnounce;
+
+  /// Records that [packet] from [senderId] passed signature verification.
+  /// Returns false, and the caller must not deliver or relay it, if
+  /// - another verified packet with the same message id was already handled
+  ///   (the same content under a second valid signature), or
+  /// - the sender is over its rate limit (battery-drain DoS).
+  /// No await between the checks and the mark.
+  bool _claimVerified(MeshPacket packet, String senderId) {
     if (_dedup.isProcessed(packet.messageId)) return false;
+    if (_isRateLimited(packet.type) && !_rateLimiter.allowMessage(senderId)) {
+      return false;
+    }
     _dedup.markProcessed(packet.messageId);
     return true;
   }
@@ -708,7 +721,7 @@ class BleMeshService {
           data: h.packet.dataToSign,
           publicKey: signingKey,
         );
-        if (valid && _claimVerified(h.packet)) {
+        if (valid && _claimVerified(h.packet, peerId)) {
           await _deliverVerified(h.packet, peerId);
         }
       } catch (e) {
@@ -759,7 +772,7 @@ class BleMeshService {
       _log('announce for ${peerId.substring(0, peerId.length.clamp(0, 8))} with a different static key — dropped');
       return false;
     }
-    if (!_claimVerified(packet)) return false;
+    if (!_claimVerified(packet, peerId)) return false;
 
     // Bind the peer ID to the link it arrived on only for the neighbor's own
     // announce. Relayed announces arrive on the same link but describe peers

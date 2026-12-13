@@ -401,6 +401,40 @@ void main() {
     });
   });
 
+  group('rate limit', () {
+    MeshPacket text(_RemotePeer peer, String body) => MeshPacket(
+          type: MessageType.message,
+          senderId: peer.idBytes,
+          payload: PayloadCodec.encodeTextMessage(body, 'lobby'),
+        );
+
+    test('forged packets under a peer ID do not blacklist that peer',
+        () async {
+      final peer = await newPeer();
+      final attacker = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      for (var i = 0; i < 40; i++) {
+        await service
+            .debugProcessPacket(await attacker.sign(text(peer, 'forged $i')));
+      }
+      await service.debugProcessPacket(await peer.sign(text(peer, 'SOS')));
+
+      expect(delegate.messages.map((m) => m.content), ['SOS']);
+    });
+
+    test('a peer flooding verified packets is still limited', () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      for (var i = 0; i < 40; i++) {
+        await service.debugProcessPacket(await peer.sign(text(peer, 'm$i')));
+      }
+
+      expect(delegate.messages, hasLength(30));
+    });
+  });
+
   group('untrusted input', () {
     test('leave from an unknown sender is ignored', () async {
       final stranger = await newPeer();

@@ -63,6 +63,16 @@ void main() {
       expect(limiter.allowRelay(), isTrue);
     });
 
+    test('verification budget is 300 per 10 s window and recovers', () {
+      var allowed = 0;
+      for (var i = 0; i < 400; i++) {
+        if (limiter.allowVerification()) allowed++;
+      }
+      expect(allowed, 300);
+      advance(const Duration(seconds: 10, milliseconds: 1));
+      expect(limiter.allowVerification(), isTrue);
+    });
+
     test('idle peer histories are pruned (spoofed sender IDs)', () {
       for (var i = 0; i < 1000; i++) {
         limiter.allowMessage('spoofed-$i');

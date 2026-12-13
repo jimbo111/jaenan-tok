@@ -29,6 +29,9 @@ class RateLimiter {
   /// 글로벌 릴레이 카운터
   final List<int> _relayHistory = [];
 
+  /// Global signature-check counter
+  final List<int> _verifyHistory = [];
+
   /// 임시 블랙리스트 (과도한 전송 피어): peerId → blacklisted at
   final Map<String, int> _blacklist = {};
 
@@ -47,6 +50,10 @@ class RateLimiter {
   /// 글로벌 릴레이 예산 (분당)
   static const int maxRelaysPerMinute = 300;
 
+  /// Signature checks on unverified packets, all senders together, per
+  /// window. Ten peers sending at their own limit fit inside it.
+  static const int maxVerificationsPerWindow = 300;
+
   /// 블랙리스트 지속 시간 (초) — 짧게 유지하여 SOS 차단 최소화
   static const int blacklistDurationSeconds = 15;
 
@@ -54,7 +61,12 @@ class RateLimiter {
   static const int _relayWindowMicros = 60 * 1000000;
   static const int _blacklistMicros = blacklistDurationSeconds * 1000000;
 
-  /// 피어로부터의 메시지 수신을 허용하는지 확인
+  /// Counts one message from [peerId] and returns whether it is within the
+  /// per-peer limit; going over blacklists the peer.
+  ///
+  /// Call this only for packets whose signature has verified. The sender ID
+  /// of an unverified packet is whatever the sender wrote, so counting those
+  /// would let anyone blacklist a real peer by forging its ID.
   bool allowMessage(String peerId) {
     final now = _nowMicros();
     _cleanupBlacklist(now);
@@ -90,6 +102,21 @@ class RateLimiter {
     if (_relayHistory.length >= maxRelaysPerMinute) return false;
 
     _relayHistory.add(now);
+    return true;
+  }
+
+  /// Global budget for signature checks on packets not verified yet. Forged
+  /// packets cannot be charged to a sender, so this is what bounds the CPU a
+  /// flood of them can burn.
+  bool allowVerification() {
+    final now = _nowMicros();
+    final cutoff = now - _windowMicros;
+
+    _verifyHistory.removeWhere((t) => t < cutoff);
+
+    if (_verifyHistory.length >= maxVerificationsPerWindow) return false;
+
+    _verifyHistory.add(now);
     return true;
   }
 
