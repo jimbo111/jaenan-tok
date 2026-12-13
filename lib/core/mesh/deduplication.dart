@@ -12,7 +12,17 @@ import '../constants.dart';
 /// per lookup, and its rotation dropped ids the map still held, which let
 /// duplicates through. The map alone is both faster and correct.
 class DeduplicationService {
+  DeduplicationService({DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  final DateTime Function() _now;
   final Map<String, DateTime> _processedMessages = {};
+
+  /// How long an id is remembered. It must cover the whole time a packet is
+  /// accepted by the replay window: one stamped timestampFutureTolerance
+  /// ahead stays acceptable for messageExpirySeconds plus that tolerance,
+  /// and forgetting its id earlier would let it be replayed in the gap.
+  static const int retentionSeconds = MeshConstants.messageExpirySeconds +
+      MeshConstants.timestampFutureTolerance;
 
   /// Number of ids currently held (tests and diagnostics).
   int get length => _processedMessages.length;
@@ -21,8 +31,7 @@ class DeduplicationService {
   bool isProcessed(String messageId) {
     final timestamp = _processedMessages[messageId];
     if (timestamp == null) return false;
-    final age = DateTime.now().difference(timestamp).inSeconds;
-    if (age > MeshConstants.messageExpirySeconds) {
+    if (_now().difference(timestamp).inSeconds > retentionSeconds) {
       _processedMessages.remove(messageId);
       return false;
     }
@@ -34,7 +43,7 @@ class DeduplicationService {
     // Remove then re-insert so a refreshed id moves to the back and
     // insertion order keeps matching time order.
     _processedMessages.remove(messageId);
-    _processedMessages[messageId] = DateTime.now();
+    _processedMessages[messageId] = _now();
     if (_processedMessages.length > MeshConstants.maxProcessedMessages) {
       _evictOldMessages();
     }

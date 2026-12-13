@@ -42,5 +42,22 @@ void main() {
       }
       expect(dedup.isProcessed('keep'), isTrue);
     });
+
+    test('an id is kept for the whole replay window, future tolerance included',
+        () {
+      var now = DateTime(2026);
+      final dedup = DeduplicationService(now: () => now);
+      dedup.markProcessed('m');
+
+      // A packet stamped timestampFutureTolerance ahead is still inside the
+      // replay window this long after it was first seen.
+      now = now.add(const Duration(
+          seconds: MeshConstants.messageExpirySeconds +
+              MeshConstants.timestampFutureTolerance));
+      expect(dedup.isProcessed('m'), isTrue);
+
+      now = now.add(const Duration(seconds: 1));
+      expect(dedup.isProcessed('m'), isFalse);
+    });
   });
 }
