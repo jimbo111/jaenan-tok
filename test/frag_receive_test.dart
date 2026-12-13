@@ -104,17 +104,39 @@ void main() {
     expect(delegate.messages.single.content, text);
   });
 
-  test('each fragment is relayed once with its TTL lowered; the reassembled '
-      'packet is not relayed again', () async {
+  test('each fragment is relayed once with its TTL lowered', () async {
     final peer = await knownPeer();
     final message = await peer.fragmented(longText);
 
     await feed(message.fragments, viaLink: peer.id);
     await feed(message.fragments);
 
-    expect(relayed.map((p) => p.signedId),
+    final fragments =
+        relayed.where((p) => Fragmentation.isFragment(p.type)).toList();
+    expect(fragments.map((p) => p.signedId),
         message.fragments.map((p) => p.signedId));
-    expect(relayed.every((p) => p.ttl == MeshConstants.defaultTtl - 1), isTrue);
+    expect(
+        fragments.every((p) => p.ttl == MeshConstants.defaultTtl - 1), isTrue);
+    expect(delegate.messages, hasLength(1));
+  });
+
+  test('the reassembled packet is also relayed whole, once, with the hops '
+      'its fragments have left', () async {
+    final peer = await knownPeer();
+    final message = await peer.fragmented(longText);
+    // Three hops away: the fragments arrive with a TTL of 4.
+    MeshPacket hops(MeshPacket p) =>
+        p.decrementTtl().decrementTtl().decrementTtl();
+
+    await feed(message.fragments.map(hops));
+    // The whole packet turning up later over another path changes nothing.
+    await service.debugProcessPacket(message.inner.decrementTtl());
+
+    final whole = relayed.where((p) => p.signedId == message.inner.signedId);
+    expect(whole, hasLength(1));
+    expect(whole.single.ttl, MeshConstants.defaultTtl - 4);
+    expect(whole.single.toBinaryData()!.length,
+        greaterThan(Fragmentation.maxFrameSize));
     expect(delegate.messages, hasLength(1));
   });
 
@@ -128,7 +150,9 @@ void main() {
 
     await feed(message.fragments);
 
-    expect(relayed, hasLength(3));
+    // The first three fragments; nothing is left for the whole packet.
+    expect(relayed.map((p) => p.signedId),
+        message.fragments.take(3).map((p) => p.signedId));
     // Still delivered here.
     expect(delegate.messages, hasLength(1));
   });
@@ -141,7 +165,8 @@ void main() {
     await feed(message.fragments);
     expect(delegate.messages, isEmpty);
     // Relayed all the same, like any packet that cannot be checked yet.
-    expect(relayed, hasLength(message.fragments.length));
+    expect(relayed.where((p) => Fragmentation.isFragment(p.type)),
+        hasLength(message.fragments.length));
 
     await service.debugProcessPacket(await peer.sign(peer.announce()));
     expect(delegate.messages.map((m) => m.content), [longText]);

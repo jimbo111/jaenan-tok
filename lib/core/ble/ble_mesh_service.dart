@@ -638,10 +638,8 @@ class BleMeshService {
       _processReceivedPacket(packet, hex.encode(packet.senderId), viaLink,
           viaLink == null ? 'p:test' : 'c:$viaLink');
 
-  /// [relay] is false for a packet reassembled from fragments: it travels
-  /// as those fragments, each of which was already relayed on its own.
   Future<void> _processReceivedPacket(MeshPacket packet, String sourcePeerId,
-      String? viaLink, String arrival, {bool relay = true}) async {
+      String? viaLink, String arrival) async {
     // Our own packets come back when a neighbor relays them (the Peripheral
     // path cannot exclude the origin). Never process or re-relay them; a
     // looped-back announce would otherwise list this device as its own peer.
@@ -735,7 +733,7 @@ class BleMeshService {
         }
     }
 
-    if (session != _session || !relay) return;
+    if (session != _session) return;
     await _relay(packet, sourcePeerId, viaLink);
   }
 
@@ -784,8 +782,14 @@ class BleMeshService {
     if (inner != null &&
         !Fragmentation.isFragment(inner.type) &&
         _bytesEqual(inner.senderId, packet.senderId)) {
-      await _processReceivedPacket(inner, sourcePeerId, viaLink, arrival,
-          relay: false);
+      // The pipeline also relays it whole, once. Links that cannot carry
+      // it refuse the write (it is over their MTU) and peers behind them
+      // rely on the fragments, but a v1.0.1 peer on a large-MTU link can
+      // only read this form, and a whole copy arriving here later would be
+      // dropped as a duplicate instead of being passed on. The inner bytes
+      // still carry the origin's TTL; the hops the fragments used count.
+      await _processReceivedPacket(inner.withTtl(min(inner.ttl, packet.ttl)),
+          sourcePeerId, viaLink, arrival);
     }
     return session == _session;
   }

@@ -186,10 +186,13 @@ class MeshPacket {
   }
 
   /// TTL을 1 감소시킨 새 패킷 반환
-  MeshPacket decrementTtl() {
+  MeshPacket decrementTtl() => withTtl(ttl > 0 ? ttl - 1 : 0);
+
+  /// The same packet with another TTL (the TTL is not signed).
+  MeshPacket withTtl(int ttl) {
     return MeshPacket(
       type: type,
-      ttl: ttl > 0 ? ttl - 1 : 0,
+      ttl: ttl,
       timestamp: timestamp,
       senderId: senderId,
       recipientId: recipientId,
