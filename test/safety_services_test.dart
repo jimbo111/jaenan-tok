@@ -88,6 +88,19 @@ void main() {
       expect(limiter.allowVerification('sender-0'), isTrue);
     });
 
+    test('announce checks have their own cap', () {
+      var allowed = 0;
+      for (var i = 0; i < 1000; i++) {
+        if (limiter.allowAnnounceVerification()) allowed++;
+      }
+      expect(allowed, RateLimiter.maxAnnounceVerificationsPerWindow);
+      // Content checks are not affected.
+      expect(limiter.allowVerification('x'), isTrue);
+
+      advance(const Duration(seconds: 10, milliseconds: 1));
+      expect(limiter.allowAnnounceVerification(), isTrue);
+    });
+
     test('a refused verification does not use up either budget', () {
       for (var i = 0; i < RateLimiter.maxVerificationsPerPeer; i++) {
         limiter.allowVerification('x');

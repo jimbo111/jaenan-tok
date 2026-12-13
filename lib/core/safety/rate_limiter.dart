@@ -34,6 +34,9 @@ class RateLimiter {
   final List<int> _verifyHistory = [];
   final Map<String, List<int>> _peerVerifyHistory = {};
 
+  /// Announce signature checks started in the current window.
+  final List<int> _announceVerifyHistory = [];
+
   /// 임시 블랙리스트 (과도한 전송 피어): peerId → blacklisted at
   final Map<String, int> _blacklist = {};
 
@@ -57,13 +60,27 @@ class RateLimiter {
   /// forged copies under its ID are arriving too.
   static const int maxVerificationsPerPeer = 60;
 
-  /// Signature checks per window, all senders together. This is the CPU
-  /// bound: Ed25519 here is pure Dart and runs on the UI isolate, about
+  /// Content signature checks per window, all senders together. With
+  /// [maxAnnounceVerificationsPerWindow] this is the CPU bound, and link throughput alone is not
+  /// one: Ed25519 here is pure Dart on the UI isolate, measured at about
   /// 1.4 ms per check on a desktop VM and assumed around 5 ms on a mid-range
-  /// phone. 500 checks per 10 s is then at most about 2.5 s of work, a
-  /// quarter of the isolate. Normal load is far below it: sixteen peers
-  /// sending flat out at [maxMessagesPerPeer] use 480.
+  /// phone, while one BLE link can carry on the order of a hundred or more
+  /// small packets per second. Unchecked, a single flooding link could
+  /// keep the isolate busy verifying. 500 checks per 10 s is at most about
+  /// 2.5 s of work, a quarter of the isolate. Normal load is far below it:
+  /// sixteen peers sending flat out at [maxMessagesPerPeer] use 480.
   static const int maxVerificationsPerWindow = 500;
+
+  /// Announce signature checks per window, all senders together: at most
+  /// about 1 s of work per 10 s by the same estimate. Peers announce every
+  /// 30 s, so a hundred of them use about 35.
+  ///
+  /// Kept apart from the content budget so that neither kind of flood can
+  /// stop the other kind of packet. There is deliberately no per-sender cap
+  /// here: an announce cannot be held for later, so a handful of forgeries
+  /// under one ID would be enough to drop that peer's real heartbeat, and
+  /// the peer would time out.
+  static const int maxAnnounceVerificationsPerWindow = 200;
 
   /// 블랙리스트 지속 시간 (초) — 짧게 유지하여 SOS 차단 최소화
   static const int blacklistDurationSeconds = 15;
@@ -140,6 +157,20 @@ class RateLimiter {
     return true;
   }
 
+  /// Whether an announce signature check may run now, and counts it if so.
+  bool allowAnnounceVerification() {
+    final now = _nowMicros();
+    final cutoff = now - _windowMicros;
+
+    _announceVerifyHistory.removeWhere((t) => t < cutoff);
+    if (_announceVerifyHistory.length >= maxAnnounceVerificationsPerWindow) {
+      return false;
+    }
+
+    _announceVerifyHistory.add(now);
+    return true;
+  }
+
   /// 특정 피어가 블랙리스트에 있는지 확인
   bool isBlacklisted(String peerId) {
     _cleanupBlacklist(_nowMicros());
@@ -166,6 +197,17 @@ class RateLimiter {
     _peerHistory.remove(peerId);
     _peerVerifyHistory.remove(peerId);
     _blacklist.remove(peerId);
+  }
+
+  /// Clears every counter and the blacklist (tests).
+  @visibleForTesting
+  void debugReset() {
+    _peerHistory.clear();
+    _relayHistory.clear();
+    _verifyHistory.clear();
+    _peerVerifyHistory.clear();
+    _announceVerifyHistory.clear();
+    _blacklist.clear();
   }
 
   /// 통계 조회 (디버그/모니터링용)

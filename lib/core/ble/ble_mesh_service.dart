@@ -772,22 +772,39 @@ class BleMeshService {
     // An unsigned announce is rejected: every shipped build signs it, and
     // accepting one lets anyone replace a peer's keys.
     if (packet.signature == null) return false;
-    final valid = await IdentityService.instance.verifySignature(
-      signature: packet.signature!,
-      data: packet.dataToSign,
-      publicKey: announce.signingPublicKey,
-    );
-    if (!valid) return false; // 서명 검증 실패 — announce 드롭
 
     // Key pinning: a self-signed announce only proves possession of the key
     // it carries. While a peer is tracked, an announce for the same ID with
     // a different signing key is an impersonation attempt (or an ID
     // collision) and must not replace the keys we verify against.
-    final pinnedKey = _activePeers[peerId]?.signingPublicKey;
-    if (pinnedKey != null && !_bytesEqual(pinnedKey, announce.signingPublicKey)) {
+    // Checked before the signature (it is free, so such announces cost no
+    // signature check) and again after it, because the peer may have been
+    // registered while the check was awaited.
+    bool keyMismatch() {
+      final pinnedKey = _activePeers[peerId]?.signingPublicKey;
+      return pinnedKey != null &&
+          !_bytesEqual(pinnedKey, announce.signingPublicKey);
+    }
+
+    if (keyMismatch()) {
       _log('announce for ${peerId.substring(0, peerId.length.clamp(0, 8))} with a different key — dropped');
       return false;
     }
+    // Announce signature checks run on their own global budget, or an
+    // announce flood would get around the CPU bound. There is nowhere to
+    // hold an announce, so one over budget is dropped; its dedup mark is
+    // cleared so a copy received later is looked at again.
+    if (!_rateLimiter.allowAnnounceVerification()) {
+      _dedup.unmarkProcessed(packet.signedId);
+      return false;
+    }
+    final valid = await IdentityService.instance.verifySignature(
+      signature: packet.signature!,
+      data: packet.dataToSign,
+      publicKey: announce.signingPublicKey,
+    );
+    if (!valid || keyMismatch()) return false; // 서명 검증 실패 — announce 드롭
+
     // The static (Noise) key is pinned by the crypto layer the same way.
     // Check it before anything is updated, so the key shown on the peer and
     // the key the handshake is checked against cannot drift apart.

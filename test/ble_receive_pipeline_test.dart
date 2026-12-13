@@ -7,6 +7,7 @@ import 'package:jaenan_tok/core/ble/ble_mesh_service.dart';
 import 'package:jaenan_tok/core/crypto/encryption_service.dart';
 import 'package:jaenan_tok/core/crypto/identity_service.dart';
 import 'package:jaenan_tok/core/protocol/message_type.dart';
+import 'package:jaenan_tok/core/safety/rate_limiter.dart';
 import 'package:jaenan_tok/core/protocol/packet.dart';
 import 'package:jaenan_tok/core/protocol/payload_codec.dart';
 import 'package:jaenan_tok/models/bluetooth_state.dart';
@@ -91,6 +92,8 @@ void main() {
   setUp(() {
     delegate = _RecordingDelegate();
     service.delegate = delegate;
+    // Budgets are process-wide and time-based; start each test with full ones.
+    RateLimiter.instance.debugReset();
   });
 
   group('announce', () {
@@ -522,6 +525,58 @@ void main() {
 
       await service.debugProcessPacket(await peer.sign(peer.announce()));
       expect(delegate.messages.map((m) => m.content), ['again']);
+    });
+
+    test('a forged announce flood is capped and leaves content alone',
+        () async {
+      final victim = await newPeer();
+      final attacker = await newPeer();
+      await service.debugProcessPacket(await victim.sign(victim.announce()));
+
+      // Carries the victim's real key, so it passes the pin and costs a
+      // signature check each time.
+      for (var i = 0; i < 300; i++) {
+        await service.debugProcessPacket(
+            await attacker.sign(victim.announce(nickname: 'n$i')));
+      }
+      expect(RateLimiter.instance.allowAnnounceVerification(), isFalse);
+
+      // Content has its own budget: the victim's packet is verified at once.
+      await service.debugProcessPacket(await victim.sign(text(victim, 'SOS')));
+      expect(delegate.messages.map((m) => m.content), ['SOS']);
+    });
+
+    test('an announce refused by the cap is accepted when received again',
+        () async {
+      final peer = await newPeer();
+      final attacker = await newPeer();
+      for (var i = 0; i < 300; i++) {
+        await service.debugProcessPacket(
+            await attacker.sign(peer.announce(nickname: 'n$i')));
+      }
+      final announce = await peer.sign(peer.announce());
+      await service.debugProcessPacket(announce);
+      expect(service.activePeers.containsKey(peer.id), isFalse);
+
+      RateLimiter.instance.debugReset(); // the window has passed
+      await service.debugProcessPacket(announce);
+      expect(service.activePeers.containsKey(peer.id), isTrue);
+    });
+
+    test('announces with the wrong key for a known ID cost no signature check',
+        () async {
+      final peer = await newPeer();
+      await service.debugProcessPacket(await peer.sign(peer.announce()));
+
+      final attacker = await _RemotePeer.create(peer.idBytes);
+      for (var i = 0; i < 100; i++) {
+        await service.debugProcessPacket(
+            await attacker.sign(attacker.announce(nickname: 'n$i')));
+      }
+      // The peer's own budget is untouched: its packet is verified at once.
+      await service.debugProcessPacket(await peer.sign(text(peer, 'now')));
+
+      expect(delegate.messages.map((m) => m.content), ['now']);
     });
 
     test('a peer flooding verified packets is still limited', () async {
