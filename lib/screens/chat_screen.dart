@@ -294,7 +294,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           // 첫 번째 이후 메시지는 아바타·이름을 숨깁니다.
                           // 시스템 메시지는 그룹화에서 제외합니다.
                           final bool showSender;
-                          if (message.senderId == 'system' || index == 0) {
+                          if (message.messageType == ContentType.system || index == 0) {
                             showSender = true;
                           } else {
                             final prev = messages[index - 1];
@@ -308,7 +308,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                     2;
                             showSender = !withinWindow ||
                                 prev.senderId != message.senderId ||
-                                prev.senderId == 'system';
+                                prev.messageType == ContentType.system;
                           }
 
                           return Column(

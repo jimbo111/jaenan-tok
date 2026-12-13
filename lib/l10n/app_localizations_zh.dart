@@ -743,4 +743,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reportTypeOther => '其他';
+
+  @override
+  String peerJoined(String nickname) {
+    return '$nickname 已加入';
+  }
+
+  @override
+  String peerLeft(String nickname) {
+    return '$nickname 已离开';
+  }
 }

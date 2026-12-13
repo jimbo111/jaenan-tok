@@ -367,5 +367,19 @@
   "reportTypeSpam": "스팸",
   "reportTypeThreat": "위협",
   "reportTypeIllegal": "불법 콘텐츠",
-  "reportTypeOther": "기타"
+  "reportTypeOther": "기타",
+  "peerJoined": "{nickname}님이 참여했습니다",
+  "@peerJoined": {
+    "description": "System message shown when a peer comes into range",
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  },
+  "peerLeft": "{nickname}님이 나갔습니다",
+  "@peerLeft": {
+    "description": "System message shown when a peer goes out of range",
+    "placeholders": {
+      "nickname": { "type": "String" }
+    }
+  }
 }

@@ -91,9 +91,43 @@ void main() {
       find.bySemanticsLabel(RegExp(RegExp.escape(en.signalVeryStrong))),
       findsWidgets,
     );
-    expect(find.bySemanticsLabel(RegExp(peer.signalStrength!.label)),
-        findsNothing);
+    expect(find.bySemanticsLabel(RegExp('매우 강함')), findsNothing);
     handle.dispose();
+  });
+
+  group('system messages', () {
+    MeshMessage system(String senderId, String content) => MeshMessage(
+          channelId: 'lobby',
+          senderId: senderId,
+          senderNickname: 'system',
+          content: content,
+          messageType: ContentType.system,
+        );
+
+    testWidgets('join and leave are rendered in the UI language',
+        (tester) async {
+      await tester.pumpWidget(_app(Scaffold(
+        body: Column(children: [
+          MessageBubble(
+              isMe: false, message: system(MeshMessage.systemJoinId, 'Kim')),
+          MessageBubble(
+              isMe: false, message: system(MeshMessage.systemLeaveId, 'Lee')),
+        ]),
+      )));
+      final en = AppLocalizations.of(tester.element(find.byType(Column)))!;
+      expect(find.text(en.peerJoined('Kim')), findsOneWidget);
+      expect(find.text(en.peerLeft('Lee')), findsOneWidget);
+      expect(en.peerJoined('Kim'), isNot(contains('님')));
+    });
+
+    testWidgets('rows stored before localization render unchanged',
+        (tester) async {
+      await tester.pumpWidget(_app(Scaffold(
+        body: MessageBubble(
+            isMe: false, message: system('system', 'Kim님이 참여했습니다')),
+      )));
+      expect(find.text('Kim님이 참여했습니다'), findsOneWidget);
+    });
   });
 
   group('JColors.legibleOn', () {

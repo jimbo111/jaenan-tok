@@ -16,6 +16,10 @@ import '../safety/keyword_filter.dart';
 import '../safety/report_service.dart';
 import '../storage/message_db.dart';
 
+/// Failures reported on [MeshManager.errorStream]. The UI maps each one to
+/// a localized string.
+enum MeshError { bleInitFailed, sendFailed, dmSessionNotReady }
+
 /// 고수준 메시 네트워크 관리자
 ///
 /// BleMeshService, EncryptionService, IdentityService를
@@ -40,7 +44,7 @@ class MeshManager implements BleMeshDelegate {
       StreamController<List<MeshPeer>>.broadcast();
   final _bluetoothStateController =
       StreamController<BleMeshBluetoothState>.broadcast();
-  final _errorController = StreamController<String?>.broadcast();
+  final _errorController = StreamController<MeshError?>.broadcast();
   final _channelsController =
       StreamController<Set<String>>.broadcast();
   final _currentChannelController =
@@ -53,7 +57,7 @@ class MeshManager implements BleMeshDelegate {
   Stream<List<MeshPeer>> get peersStream => _peersController.stream;
   Stream<BleMeshBluetoothState> get bluetoothStateStream =>
       _bluetoothStateController.stream;
-  Stream<String?> get errorStream => _errorController.stream;
+  Stream<MeshError?> get errorStream => _errorController.stream;
   Stream<Set<String>> get channelsStream => _channelsController.stream;
   Stream<String> get currentChannelStream => _currentChannelController.stream;
 
@@ -119,7 +123,8 @@ class MeshManager implements BleMeshDelegate {
     try {
       await _bleService.start();
     } catch (e) {
-      _errorController.add('BLE 초기화 실패: $e');
+      dev.log('BLE init failed: $e', name: 'mesh');
+      _errorController.add(MeshError.bleInitFailed);
       _clearError();
     }
     _isRunning = true;
@@ -240,7 +245,7 @@ class MeshManager implements BleMeshDelegate {
     _setDeliveryStatus(
         message.id, success ? DeliveryStatus.sent : DeliveryStatus.failed);
     if (!success) {
-      _errorController.add('메시지 전송 실패');
+      _errorController.add(MeshError.sendFailed);
       _clearError();
     }
     return success;
@@ -261,7 +266,7 @@ class MeshManager implements BleMeshDelegate {
     // 사전 핸드셰이크 체크 — 암호화 세션이 없으면 'sending' 상태로 잠깐
     // 보였다가 즉시 실패로 뒤집히는 플리커를 막는다.
     if (!_bleService.hasDmSession(toPeerId)) {
-      _errorController.add('암호화 세션을 준비하는 중입니다 · 잠시 후 다시 시도해 주세요');
+      _errorController.add(MeshError.dmSessionNotReady);
       _clearError();
       return false;
     }
@@ -289,7 +294,7 @@ class MeshManager implements BleMeshDelegate {
     _setDeliveryStatus(
         message.id, success ? DeliveryStatus.sent : DeliveryStatus.failed);
     if (!success) {
-      _errorController.add('메시지 전송 실패');
+      _errorController.add(MeshError.sendFailed);
       _clearError();
     }
     return success;
@@ -418,10 +423,7 @@ class MeshManager implements BleMeshDelegate {
     }
     _peersController.add(List.unmodifiable(List.of(_connectedPeers)));
     if (isNewPeer) {
-      _addSystemMessage(
-        '${peer.nickname}님이 참여했습니다',
-        channelId: MeshConstants.defaultChannel,
-      );
+      _addSystemMessage(MeshMessage.systemJoinId, peer.nickname);
     }
   }
 
@@ -432,10 +434,7 @@ class MeshManager implements BleMeshDelegate {
     final peer = _connectedPeers[idx];
     _connectedPeers.removeAt(idx);
     _peersController.add(List.unmodifiable(List.of(_connectedPeers)));
-    _addSystemMessage(
-      '${peer.nickname}님이 나갔습니다',
-      channelId: MeshConstants.defaultChannel,
-    );
+    _addSystemMessage(MeshMessage.systemLeaveId, peer.nickname);
   }
 
   @override
@@ -475,12 +474,16 @@ class MeshManager implements BleMeshDelegate {
   }
 
   /// 로컬 전용 시스템 메시지를 메시지 목록에 추가합니다 (BLE 전송 없음).
-  void _addSystemMessage(String content, {required String channelId}) {
+  ///
+  /// [kind] is MeshMessage.systemJoinId or systemLeaveId and is stored as the
+  /// sender ID; the content is only the nickname, so the UI can word the
+  /// message in the current language.
+  void _addSystemMessage(String kind, String nickname) {
     final message = MeshMessage(
-      channelId: channelId,
-      senderId: 'system',
-      senderNickname: '시스템',
-      content: content,
+      channelId: MeshConstants.defaultChannel,
+      senderId: kind,
+      senderNickname: 'system',
+      content: nickname,
       messageType: ContentType.system,
       deliveryStatus: DeliveryStatus.delivered,
     );

@@ -2,16 +2,7 @@ import 'dart:typed_data';
 import 'dart:math';
 
 /// 신호 강도
-enum SignalStrength {
-  excellent('매우 강함'),
-  good('강함'),
-  fair('보통'),
-  weak('약함'),
-  veryWeak('매우 약함');
-
-  final String label;
-  const SignalStrength(this.label);
-}
+enum SignalStrength { excellent, good, fair, weak, veryWeak }
 
 /// 메시 네트워크 피어 모델
 class MeshPeer {

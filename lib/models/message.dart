@@ -45,6 +45,11 @@ class MeshMessage {
   })  : id = id ?? const Uuid().v4(),
         timestamp = timestamp ?? DateTime.now();
 
+  /// Sender IDs of local join/leave system messages. Their content is the
+  /// peer's nickname; the UI words the sentence in its own language.
+  static const String systemJoinId = 'system:join';
+  static const String systemLeaveId = 'system:leave';
+
   bool get isPrivate =>
       recipientId != null && recipientId != 'FFFFFFFFFFFFFFFF';
 

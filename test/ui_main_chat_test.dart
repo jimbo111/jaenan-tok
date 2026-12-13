@@ -156,9 +156,9 @@ void main() {
       expect(container.read(bluetoothStateProvider).value,
           BleMeshBluetoothState.authorized);
       expect(container.read(connectedPeersProvider).value, isEmpty);
-      expect(container.read(channelLastMessagePreviewProvider('lobby')),
+      expect(container.read(channelLastMessageProvider('lobby'))?.content,
           'message 2');
-      expect(container.read(channelLastMessagePreviewProvider('#x')), isNull);
+      expect(container.read(channelLastMessageProvider('#x')), isNull);
 
       // Later stream events still arrive after the seed.
       manager.addMessage(_incoming(3));

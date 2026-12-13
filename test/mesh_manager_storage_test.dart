@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jaenan_tok/core/crypto/identity_service.dart';
 import 'package:jaenan_tok/core/mesh/mesh_manager.dart';
 import 'package:jaenan_tok/core/storage/message_db.dart';
+import 'package:jaenan_tok/models/message.dart';
+import 'package:jaenan_tok/models/peer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -77,5 +79,38 @@ void main() {
     await manager.sendBroadcast('hello', channelId: 'lobby');
     manager.leaveChannel('#new');
     await settle();
+  });
+
+  test('join and leave are stored as nickname plus kind, not as Korean text',
+      () {
+    manager.onPeerConnected(MeshPeer(id: 'p1', nickname: 'Kim'));
+    manager.onPeerDisconnected('p1');
+
+    final system = manager.messages
+        .where((m) => m.messageType == ContentType.system)
+        .toList();
+    expect(system.map((m) => m.senderId),
+        [MeshMessage.systemJoinId, MeshMessage.systemLeaveId]);
+    expect(system.map((m) => m.content), ['Kim', 'Kim']);
+  });
+
+  test('a failed send reports MeshError.sendFailed', () async {
+    final errors = <MeshError?>[];
+    final sub = manager.errorStream.listen(errors.add);
+    expect(await manager.sendBroadcast('hello', channelId: 'lobby'), isFalse);
+    await settle();
+    await sub.cancel();
+
+    expect(errors, [MeshError.sendFailed]);
+  });
+
+  test('a DM without a session reports MeshError.dmSessionNotReady', () async {
+    final errors = <MeshError?>[];
+    final sub = manager.errorStream.listen(errors.add);
+    expect(await manager.sendDirectMessage('hi', '0011223344556677'), isFalse);
+    await settle();
+    await sub.cancel();
+
+    expect(errors, [MeshError.dmSessionNotReady]);
   });
 }

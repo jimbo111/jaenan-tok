@@ -351,5 +351,7 @@
   "reportTypeSpam": "Spam",
   "reportTypeThreat": "Threat",
   "reportTypeIllegal": "Illegal Content",
-  "reportTypeOther": "Other"
+  "reportTypeOther": "Other",
+  "peerJoined": "{nickname} joined",
+  "peerLeft": "{nickname} left"
 }

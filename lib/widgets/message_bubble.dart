@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../models/message.dart';
 import '../theme/app_theme.dart';
 import 'jaenan_bottom_sheet.dart';
+import 'message_text.dart';
 
 /// 메시지 말풍선 위젯
 class MessageBubble extends StatelessWidget {
@@ -27,12 +28,12 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
     if (message.messageType == ContentType.system) {
-      return _SystemMessageRow(content: message.content);
+      return _SystemMessageRow(content: messageDisplayText(message, l));
     }
 
     final colors = Theme.of(context).colorScheme;
-    final l = AppLocalizations.of(context)!;
 
     return GestureDetector(
       onLongPress: () {

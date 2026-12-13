@@ -351,5 +351,7 @@
   "reportTypeSpam": "スパム",
   "reportTypeThreat": "脅迫",
   "reportTypeIllegal": "違法コンテンツ",
-  "reportTypeOther": "その他"
+  "reportTypeOther": "その他",
+  "peerJoined": "{nickname}さんが参加しました",
+  "peerLeft": "{nickname}さんが退出しました"
 }

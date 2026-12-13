@@ -747,4 +747,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get reportTypeOther => 'その他';
+
+  @override
+  String peerJoined(String nickname) {
+    return '$nicknameさんが参加しました';
+  }
+
+  @override
+  String peerLeft(String nickname) {
+    return '$nicknameさんが退出しました';
+  }
 }

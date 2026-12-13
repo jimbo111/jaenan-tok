@@ -767,4 +767,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportTypeOther => 'Other';
+
+  @override
+  String peerJoined(String nickname) {
+    return '$nickname joined';
+  }
+
+  @override
+  String peerLeft(String nickname) {
+    return '$nickname left';
+  }
 }

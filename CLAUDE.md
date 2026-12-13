@@ -115,6 +115,6 @@ flutter analyze                # lint
 - Multilingual UI — KO / EN / JA / ZH via `AppLocalizations`. All user-facing strings must use `l10n` keys (no hardcoded literals). ARB source: `lib/l10n/app_ko.arb`. Run `flutter gen-l10n` after editing ARBs.
 - Channel IDs prefixed with `#`, DM channels prefixed with `@`
 - Emergency channel `#긴급` cannot be left, SOS only sent there
-- System messages (join/leave) use `senderId: 'system'`, `messageType: ContentType.system`
+- System messages use `messageType: ContentType.system`. Join/leave rows have `senderId` `'system:join'` / `'system:leave'` and the peer nickname as content; `messageDisplayText()` words them per locale. Older rows (`senderId: 'system'`, Korean content) render as stored
 - Reserved channel names: `lobby`, `긴급`, names starting with `@` or `#`
 - BLE logging: `[BLE]` prefix via `dart:developer` — visible in Xcode console

@@ -143,16 +143,16 @@ final channelMessagesProvider =
   return allMessages.where((m) => m.channelId == channelId).toList();
 });
 
-/// Content of the newest message in a channel, or null when it has none.
+/// The newest message in a channel, or null when it has none.
 ///
-/// The channel list only needs this one string per row. Watching
+/// The channel list only needs this one message per row. Watching
 /// [channelMessagesProvider] there rebuilt the whole list on every message
 /// in any channel, because that provider returns a fresh list each time.
-final channelLastMessagePreviewProvider =
-    Provider.family<String?, String>((ref, channelId) {
+final channelLastMessageProvider =
+    Provider.family<MeshMessage?, String>((ref, channelId) {
   final allMessages = ref.watch(messagesProvider).valueOrNull ?? const [];
   for (var i = allMessages.length - 1; i >= 0; i--) {
-    if (allMessages[i].channelId == channelId) return allMessages[i].content;
+    if (allMessages[i].channelId == channelId) return allMessages[i];
   }
   return null;
 });

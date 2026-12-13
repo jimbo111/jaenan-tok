@@ -120,8 +120,7 @@ class PeersScreen extends ConsumerWidget {
     );
   }
 
-  /// Localized signal label. `SignalStrength.label` is Korean-only model
-  /// text and must not reach the UI in other locales.
+  /// Localized signal label.
   String _signalLabel(AppLocalizations l, SignalStrength strength) {
     return switch (strength) {
       SignalStrength.excellent => l.signalVeryStrong,

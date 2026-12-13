@@ -12,6 +12,7 @@ import '../widgets/ble_status_indicator.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/jaenan_action_tray.dart';
 import '../widgets/jaenan_alert_drawer.dart';
+import '../widgets/message_text.dart';
 import 'chat_screen.dart';
 import 'peers_screen.dart';
 import 'settings_screen.dart';
@@ -450,11 +451,10 @@ class _ChannelListView extends ConsumerWidget {
             ? hintSubtitle
             : Consumer(
                 builder: (context, ref, _) {
-                  final preview = ref
-                      .watch(channelLastMessagePreviewProvider(channelId));
-                  if (preview == null) return hintSubtitle;
+                  final last = ref.watch(channelLastMessageProvider(channelId));
+                  if (last == null) return hintSubtitle;
                   return Text(
-                    preview,
+                    messageDisplayText(last, AppLocalizations.of(context)!),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: JTextStyle.bodySmall.copyWith(

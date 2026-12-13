@@ -748,4 +748,14 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get reportTypeOther => '기타';
+
+  @override
+  String peerJoined(String nickname) {
+    return '$nickname님이 참여했습니다';
+  }
+
+  @override
+  String peerLeft(String nickname) {
+    return '$nickname님이 나갔습니다';
+  }
 }

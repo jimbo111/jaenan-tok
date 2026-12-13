@@ -1505,6 +1505,18 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'기타'**
   String get reportTypeOther;
+
+  /// System message shown when a peer comes into range
+  ///
+  /// In ko, this message translates to:
+  /// **'{nickname}님이 참여했습니다'**
+  String peerJoined(String nickname);
+
+  /// System message shown when a peer goes out of range
+  ///
+  /// In ko, this message translates to:
+  /// **'{nickname}님이 나갔습니다'**
+  String peerLeft(String nickname);
 }
 
 class _AppLocalizationsDelegate

@@ -351,5 +351,7 @@
   "reportTypeSpam": "垃圾信息",
   "reportTypeThreat": "威胁",
   "reportTypeIllegal": "违法内容",
-  "reportTypeOther": "其他"
+  "reportTypeOther": "其他",
+  "peerJoined": "{nickname} 已加入",
+  "peerLeft": "{nickname} 已离开"
 }

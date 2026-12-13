@@ -25,7 +25,6 @@ class PeerTile extends StatelessWidget {
           ? l.peerSemanticWithSignal(
               peer.nickname,
               connectedStr,
-              // SignalStrength.label is Korean-only; use the localized label.
               _signalLabel(peer.signalStrength!, l),
             )
           : l.peerSemantic(peer.nickname, connectedStr),
