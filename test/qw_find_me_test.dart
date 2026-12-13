@@ -1,5 +1,6 @@
-import 'dart:typed_data';
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jaenan_tok/features/emergency/emergency_tools_sheet.dart';
@@ -96,6 +97,28 @@ void main() {
             reason: '$hz Hz must fit a whole number of cycles');
       }
     });
+  });
+
+  test('siren uses the alarm stream on Android and playback on iOS', () {
+    // Alarm volume is rarely zero, unlike media volume; the iOS playback
+    // category sounds with the silent switch on.
+    expect(sirenAudioContext.android.usageType, AndroidUsageType.alarm);
+    expect(sirenAudioContext.android.contentType,
+        AndroidContentType.sonification);
+    expect(sirenAudioContext.iOS.category, AVAudioSessionCategory.playback);
+  });
+
+  testWidgets('Android is told the siren follows the alarm volume',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await tester.pumpWidget(_app(FindMeScreen(effects: _FakeEffects())));
+    expect(find.textContaining('alarm volume'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_app(FindMeScreen(effects: _FakeEffects())));
+    expect(find.textContaining('volume buttons'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   group('strobe', () {

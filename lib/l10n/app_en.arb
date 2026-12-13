@@ -372,5 +372,6 @@
   "findMeVolumeHint": "The siren plays at your device volume. Turn it up with the volume buttons.",
   "findMeStop": "Stop",
   "call119Action": "Call 119",
-  "call119Failed": "This device can't place calls."
+  "call119Failed": "This device can't place calls.",
+  "findMeVolumeHintAndroid": "The siren plays at your alarm volume. If it is quiet, raise the alarm volume in sound settings."
 }

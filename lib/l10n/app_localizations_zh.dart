@@ -812,4 +812,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get call119Failed => '此设备无法拨打电话。';
+
+  @override
+  String get findMeVolumeHintAndroid => '警报声按闹钟音量播放。如果声音太小，请在声音设置中调高闹钟音量。';
 }

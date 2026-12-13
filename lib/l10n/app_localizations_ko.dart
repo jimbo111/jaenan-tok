@@ -816,4 +816,8 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get call119Failed => '이 기기에서는 전화를 걸 수 없습니다.';
+
+  @override
+  String get findMeVolumeHintAndroid =>
+      '사이렌은 알람 음량으로 재생됩니다. 소리가 작으면 소리 설정에서 알람 음량을 올려 주세요.';
 }

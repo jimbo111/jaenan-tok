@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -147,7 +148,11 @@ class _FindMeScreenState extends State<FindMeScreen>
                     ),
                     const SizedBox(height: JSpacing.sm),
                     Text(
-                      l.findMeVolumeHint,
+                      // Android plays the siren on the alarm stream, which
+                      // the volume buttons do not usually control.
+                      defaultTargetPlatform == TargetPlatform.android
+                          ? l.findMeVolumeHintAndroid
+                          : l.findMeVolumeHint,
                       style: JTextStyle.bodyMedium.copyWith(
                         color: Colors.white,
                       ),

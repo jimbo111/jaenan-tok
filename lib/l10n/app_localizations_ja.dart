@@ -815,4 +815,8 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get call119Failed => 'この端末では電話をかけられません。';
+
+  @override
+  String get findMeVolumeHintAndroid =>
+      'サイレンはアラーム音量で再生されます。音が小さい場合は、サウンド設定でアラーム音量を上げてください。';
 }

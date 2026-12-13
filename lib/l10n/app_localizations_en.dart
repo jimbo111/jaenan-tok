@@ -839,4 +839,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get call119Failed => 'This device can\'t place calls.';
+
+  @override
+  String get findMeVolumeHintAndroid =>
+      'The siren plays at your alarm volume. If it is quiet, raise the alarm volume in sound settings.';
 }

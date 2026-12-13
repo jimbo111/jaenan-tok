@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -15,7 +16,24 @@ abstract class FindMeEffects {
   Future<void> stop();
 }
 
+/// How the siren is routed.
+///
+/// Android: the alarm stream, so it sounds at alarm volume even when media
+/// volume is zero; a trapped person may not reach the volume keys.
+/// iOS: the playback category, which sounds with the silent switch on.
+/// The level itself is never changed.
+final AudioContext sirenAudioContext = AudioContext(
+  android: const AudioContextAndroid(
+    usageType: AndroidUsageType.alarm,
+    contentType: AndroidContentType.sonification,
+  ),
+  iOS: AudioContextIOS(category: AVAudioSessionCategory.playback),
+);
+
 class DeviceFindMeEffects implements FindMeEffects {
+  /// Implemented in ios/Runner/AppDelegate.swift.
+  static const _audioSession = MethodChannel('jaenan_tok/audio_session');
+
   AudioPlayer? _player;
   Future<void>? _starting;
   bool _stopped = false;
@@ -41,15 +59,7 @@ class DeviceFindMeEffects implements FindMeEffects {
     if (_stopped) return;
 
     final player = _player = AudioPlayer();
-    // iOS: the playback category sounds even with the silent switch on.
-    // Android: media usage, so the volume keys control the siren. The level
-    // itself is left at whatever the user has set.
-    await player.setAudioContext(
-      AudioContext(
-        iOS: AudioContextIOS(category: AVAudioSessionCategory.playback),
-        android: const AudioContextAndroid(),
-      ),
-    );
+    await player.setAudioContext(sirenAudioContext);
     await player.setReleaseMode(ReleaseMode.loop);
     if (_stopped) return;
     await player.play(DeviceFileSource(file.path));
@@ -64,7 +74,14 @@ class DeviceFindMeEffects implements FindMeEffects {
     await _starting;
     final player = _player;
     _player = null;
-    if (player != null) await _attempt(player.dispose);
+    if (player != null) {
+      await _attempt(player.dispose);
+      // The siren interrupted any music or podcast. Tell iOS we are done,
+      // so the other app can resume; audioplayers has no option for this.
+      if (Platform.isIOS) {
+        await _attempt(() => _audioSession.invokeMethod<void>('release'));
+      }
+    }
     await _attempt(ScreenBrightness.instance.resetApplicationScreenBrightness);
     await _attempt(WakelockPlus.disable);
   }
