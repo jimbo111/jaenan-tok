@@ -1,141 +1,89 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jaenan_tok/models/peer.dart';
+import 'package:jaenan_tok/core/mesh/mesh_manager.dart';
 import 'package:jaenan_tok/models/message.dart';
+import 'package:jaenan_tok/models/peer.dart';
 
-/// Reproduces the bug: calling onPeerConnected/onPeerDisconnected multiple
-/// times for the same peer should NOT create duplicate system messages.
-///
-/// Since MeshManager is a tightly coupled singleton with BLE/crypto dependencies,
-/// we extract and test the deduplication logic directly.
+/// Join/leave banners: BleMeshService reports a peer on every announce and
+/// may report a disconnect more than once, so MeshManager must add one
+/// system message per real transition.
 void main() {
-  late List<MeshMessage> messages;
-  late List<MeshPeer> connectedPeers;
+  // MeshManager is a process-wide singleton, so each test uses its own peer.
+  final manager = MeshManager.instance;
+  var nextPeer = 0;
 
-  void addSystemMessage(String content) {
-    messages.add(MeshMessage(
-      channelId: '#로비',
-      senderId: 'system',
-      senderNickname: '시스템',
-      content: content,
-      messageType: ContentType.system,
-      deliveryStatus: DeliveryStatus.delivered,
-    ));
+  MeshPeer newPeer() {
+    final n = nextPeer++;
+    return MeshPeer(id: 'peer-$n', nickname: 'nick-$n');
   }
 
-  /// Mirrors MeshManager.onPeerConnected (fixed version)
-  void onPeerConnected(MeshPeer peer) {
-    final idx = connectedPeers.indexWhere((p) => p.id == peer.id);
-    final isNewPeer = idx == -1;
-    if (isNewPeer) {
-      connectedPeers.add(peer);
-    } else {
-      connectedPeers[idx] = peer;
-    }
-    if (isNewPeer) {
-      addSystemMessage('${peer.nickname}님이 참여했습니다');
-    }
-  }
+  int count(String kind, MeshPeer peer) => manager.messages
+      .where((m) =>
+          m.messageType == ContentType.system &&
+          m.senderId == kind &&
+          m.content == peer.nickname)
+      .length;
 
-  /// Mirrors MeshManager.onPeerDisconnected (fixed version)
-  void onPeerDisconnected(String peerId) {
-    final idx = connectedPeers.indexWhere((p) => p.id == peerId);
-    if (idx == -1) return;
-    final peer = connectedPeers[idx];
-    connectedPeers.removeAt(idx);
-    addSystemMessage('${peer.nickname}님이 나갔습니다');
-  }
+  int joins(MeshPeer peer) => count(MeshMessage.systemJoinId, peer);
+  int leaves(MeshPeer peer) => count(MeshMessage.systemLeaveId, peer);
 
-  int joinCount() =>
-      messages.where((m) => m.content.contains('참여했습니다')).length;
+  group('join banner', () {
+    test('repeated connects of one peer add a single banner', () {
+      final peer = newPeer();
+      manager.onPeerConnected(peer);
+      manager.onPeerConnected(peer);
+      manager.onPeerConnected(peer);
 
-  int leaveCount() =>
-      messages.where((m) => m.content.contains('나갔습니다')).length;
-
-  setUp(() {
-    messages = [];
-    connectedPeers = [];
-  });
-
-  // ── Join banner tests ──
-
-  group('Peer join banner deduplication', () {
-    test('same peer connecting multiple times → only 1 banner', () {
-      final peer = MeshPeer(id: 'peer-abc', nickname: '김준호');
-
-      onPeerConnected(peer);
-      onPeerConnected(peer);
-      onPeerConnected(peer);
-
-      expect(joinCount(), 1);
+      expect(joins(peer), 1);
+      expect(leaves(peer), 0);
     });
 
-    test('different peers each get their own banner', () {
-      onPeerConnected(MeshPeer(id: 'peer-abc', nickname: '김준호'));
-      onPeerConnected(MeshPeer(id: 'peer-def', nickname: '이지은'));
+    test('each peer gets its own banner', () {
+      final a = newPeer(), b = newPeer();
+      manager.onPeerConnected(a);
+      manager.onPeerConnected(b);
 
-      expect(joinCount(), 2);
+      expect(joins(a), 1);
+      expect(joins(b), 1);
+    });
+
+    test('banners go to the lobby as delivered system messages', () {
+      final peer = newPeer();
+      manager.onPeerConnected(peer);
+
+      final banner = manager.messages.lastWhere((m) =>
+          m.senderId == MeshMessage.systemJoinId && m.content == peer.nickname);
+      expect(banner.channelId, 'lobby');
+      expect(banner.deliveryStatus, DeliveryStatus.delivered);
     });
   });
 
-  // ── Leave banner tests ──
+  group('leave banner', () {
+    test('repeated disconnects of one peer add a single banner', () {
+      final peer = newPeer();
+      manager.onPeerConnected(peer);
+      manager.onPeerDisconnected(peer.id);
+      manager.onPeerDisconnected(peer.id);
+      manager.onPeerDisconnected(peer.id);
 
-  group('Peer leave banner deduplication', () {
-    test('same peer disconnecting multiple times → only 1 banner', () {
-      final peer = MeshPeer(id: 'peer-abc', nickname: '김준호');
-      onPeerConnected(peer);
-
-      onPeerDisconnected('peer-abc');
-      onPeerDisconnected('peer-abc');
-      onPeerDisconnected('peer-abc');
-
-      expect(leaveCount(), 1);
+      expect(leaves(peer), 1);
     });
 
-    test('disconnect for unknown peer → no banner', () {
-      onPeerDisconnected('never-connected');
+    test('a disconnect for a peer that never connected adds nothing', () {
+      final before = manager.messages.length;
+      manager.onPeerDisconnected('never-connected');
 
-      expect(leaveCount(), 0);
-    });
-
-    test('different peers each get their own leave banner', () {
-      onPeerConnected(MeshPeer(id: 'peer-abc', nickname: '김준호'));
-      onPeerConnected(MeshPeer(id: 'peer-def', nickname: '이지은'));
-
-      onPeerDisconnected('peer-abc');
-      onPeerDisconnected('peer-def');
-
-      expect(leaveCount(), 2);
+      expect(manager.messages.length, before);
     });
   });
 
-  // ── Full lifecycle test ──
+  test('connect, disconnect, reconnect gives two joins and one leave', () {
+    final peer = newPeer();
+    manager.onPeerConnected(peer);
+    manager.onPeerDisconnected(peer.id);
+    manager.onPeerConnected(peer);
 
-  group('Full connect/disconnect cycle', () {
-    test('connect → disconnect → reconnect shows 2 join + 1 leave', () {
-      final peer = MeshPeer(id: 'peer-abc', nickname: '김준호');
-
-      onPeerConnected(peer);
-      expect(joinCount(), 1);
-
-      onPeerDisconnected('peer-abc');
-      expect(leaveCount(), 1);
-
-      // Reconnect after disconnect → new banner is correct
-      onPeerConnected(peer);
-      expect(joinCount(), 2);
-      expect(leaveCount(), 1);
-    });
-
-    test('rapid reconnect without disconnect → no duplicate', () {
-      final peer = MeshPeer(id: 'peer-abc', nickname: '김준호');
-
-      // BLE reconnect attempts fire onPeerConnected without disconnect
-      onPeerConnected(peer);
-      onPeerConnected(peer);
-      onPeerConnected(peer);
-
-      expect(joinCount(), 1);
-      expect(leaveCount(), 0);
-    });
+    expect(joins(peer), 2);
+    expect(leaves(peer), 1);
+    expect(manager.connectedPeers.where((p) => p.id == peer.id), hasLength(1));
   });
 }
