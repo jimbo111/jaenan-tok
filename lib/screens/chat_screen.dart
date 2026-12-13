@@ -13,6 +13,7 @@ import 'report_dialog.dart';
 import '../providers/mesh_providers.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/ble_status_indicator.dart';
+import '../widgets/channel_password_dialog.dart';
 
 /// 채팅 화면
 class ChatScreen extends ConsumerStatefulWidget {
@@ -116,6 +117,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Asks for the channel password and rejoins with its key.
+  Future<void> _enterChannelPassword() async {
+    final password = await showDialog<String>(
+      context: context,
+      builder: (_) => const ChannelPasswordDialog(),
+    );
+    if (password == null || password.isEmpty || !mounted) return;
+    var joined = false;
+    try {
+      joined = await ref
+          .read(meshManagerProvider)
+          .joinChannel(widget.channelId, password: password);
+    } catch (_) {
+      joined = false;
+    }
+    if (joined || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.channelJoinFailed),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -123,6 +149,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final myPeerId = ref.watch(myPeerIdProvider);
     final peersAsync = ref.watch(connectedPeersProvider);
     final peerCount = peersAsync.valueOrNull?.length ?? 0;
+    final showProtectedHint =
+        ref.watch(protectedHintProvider).contains(widget.channelId);
 
     final isEmergencyChannel = widget.channelId == '#긴급';
     final isDm = widget.channelId.startsWith('@');
@@ -183,6 +211,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         color: JColors.emergencyOnLight,
                       ),
                     ),
+                  ),
+                ],
+              ),
+            ),
+
+          // Peers announce this channel as protected but we have no key.
+          if (showProtectedHint)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.only(left: JSpacing.md),
+              color: theme.colorScheme.secondaryContainer,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 16,
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: JSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      l.channelProtectedHint,
+                      style: JTextStyle.caption.copyWith(
+                        color: theme.colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _enterChannelPassword,
+                    child: Text(l.enterPasswordAction),
                   ),
                 ],
               ),

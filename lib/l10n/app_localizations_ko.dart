@@ -120,6 +120,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get joinAnyway => '그대로 참여';
 
   @override
+  String get channelProtectedHint => '다른 사용자가 이 채널을 비밀번호 보호 채널로 알리고 있습니다.';
+
+  @override
+  String get enterPasswordAction => '비밀번호 입력';
+
+  @override
   String get channelJoinFailed => '채널에 참여하지 못했습니다. 다시 시도해 주세요';
 
   @override

@@ -81,6 +81,13 @@ class MeshManager implements BleMeshDelegate {
   /// Protected channels restored from storage that are not joined yet: their
   /// keys are not stored, so the user has to enter the password again.
   final Set<String> _lockedChannels = {};
+
+  /// Joined channels we hold no key for that peers announce as
+  /// password-protected, e.g. a protected channel restored from a database
+  /// that did not record the flag. Only a hint for the UI: announces are
+  /// unauthenticated, so this never locks or leaves the channel.
+  final Set<String> _protectedHints = {};
+  Set<String> get protectedHintChannels => Set.unmodifiable(_protectedHints);
   /// 다른 피어가 알려준 채널 (아직 참여하지 않은 채널 포함)
   final Map<String, bool> _discoveredChannels = {}; // channelId → isPasswordProtected
   /// Upper bound on discovered channels. Announces are not rate limited, so
@@ -321,6 +328,7 @@ class MeshManager implements BleMeshDelegate {
     if (isProtected) _protectedChannels.add(normalizedId);
     _joinedChannels.add(normalizedId);
     _lockedChannels.remove(normalizedId);
+    if (isProtected) _protectedHints.remove(normalizedId);
     _discoveredChannels.remove(normalizedId);
     _currentChannel = normalizedId;
     _emitChannels();
@@ -344,6 +352,7 @@ class MeshManager implements BleMeshDelegate {
     }
     _joinedChannels.remove(normalizedId);
     _lockedChannels.remove(normalizedId);
+    _protectedHints.remove(normalizedId);
     _protectedChannels.remove(normalizedId);
     _encryption.removeChannelKey(normalizedId);
     if (_currentChannel == normalizedId) {
@@ -378,6 +387,7 @@ class MeshManager implements BleMeshDelegate {
       ..addAll({MeshConstants.defaultChannel, emergencyChannelId});
     _protectedChannels.clear();
     _lockedChannels.clear();
+    _protectedHints.clear();
     _discoveredChannels.clear();
     _currentChannel = MeshConstants.defaultChannel;
     _emitChannels();
@@ -472,7 +482,16 @@ class MeshManager implements BleMeshDelegate {
     // Every legitimate announce carries a '#' channel id (joinChannel
     // normalizes it). Anything else, such as an '@peer' DM id, is dropped.
     if (id.length < 2 || !id.startsWith('#')) return;
-    if (_joinedChannels.contains(id)) return;
+    if (_joinedChannels.contains(id)) {
+      // The emergency channel is open by design and never takes a password.
+      if (channel.isPasswordProtected &&
+          id != emergencyChannelId &&
+          !_encryption.hasChannelKey(id) &&
+          _protectedHints.add(id)) {
+        _emitChannels();
+      }
+      return;
+    }
     // Remove and re-insert so the map stays ordered by last announce and
     // the cap below evicts the stalest entry.
     final previous = _discoveredChannels.remove(id);

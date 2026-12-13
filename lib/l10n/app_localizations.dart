@@ -318,6 +318,18 @@ abstract class AppLocalizations {
   /// **'그대로 참여'**
   String get joinAnyway;
 
+  /// No description provided for @channelProtectedHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'다른 사용자가 이 채널을 비밀번호 보호 채널로 알리고 있습니다.'**
+  String get channelProtectedHint;
+
+  /// No description provided for @enterPasswordAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호 입력'**
+  String get enterPasswordAction;
+
   /// No description provided for @channelJoinFailed.
   ///
   /// In ko, this message translates to:

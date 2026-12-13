@@ -46,6 +46,8 @@
   "invalidChannelName": "使用できないチャンネル名です",
   "channelProtectedWarning": "近くの誰かがこのチャンネルをパスワード保護付きとして通知しました。パスワードなしで参加すると、メッセージは暗号化されません。パスワードを入力するか、そのまま参加してください。",
   "joinAnyway": "そのまま参加",
+  "channelProtectedHint": "他のユーザーがこのチャンネルをパスワード保護付きとして通知しています。",
+  "enterPasswordAction": "パスワードを入力",
   "channelJoinFailed": "チャンネルに参加できませんでした。もう一度お試しください",
 
   "sosDrawerTitle": "SOS救助要請",

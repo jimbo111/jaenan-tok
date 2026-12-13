@@ -46,6 +46,8 @@
   "invalidChannelName": "无效的频道名称",
   "channelProtectedWarning": "附近有人将此频道标记为受密码保护。不输入密码加入时，您的消息不会被加密。请输入密码，或直接加入。",
   "joinAnyway": "仍然加入",
+  "channelProtectedHint": "其他用户将此频道标记为受密码保护。",
+  "enterPasswordAction": "输入密码",
   "channelJoinFailed": "无法加入频道，请重试",
 
   "sosDrawerTitle": "SOS救援请求",

@@ -136,6 +136,13 @@ final discoveredChannelsProvider = Provider<Map<String, bool>>((ref) {
   return ref.read(meshManagerProvider).discoveredChannels;
 });
 
+/// Joined channels that peers announce as password-protected while we hold
+/// no key for them (see MeshManager.protectedHintChannels).
+final protectedHintProvider = Provider<Set<String>>((ref) {
+  ref.watch(joinedChannelsProvider);
+  return ref.read(meshManagerProvider).protectedHintChannels;
+});
+
 /// 현재 채널 메시지 필터
 final channelMessagesProvider =
     Provider.family<List<MeshMessage>, String>((ref, channelId) {

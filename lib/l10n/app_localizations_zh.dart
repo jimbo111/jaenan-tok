@@ -120,6 +120,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get joinAnyway => '仍然加入';
 
   @override
+  String get channelProtectedHint => '其他用户将此频道标记为受密码保护。';
+
+  @override
+  String get enterPasswordAction => '输入密码';
+
+  @override
   String get channelJoinFailed => '无法加入频道，请重试';
 
   @override

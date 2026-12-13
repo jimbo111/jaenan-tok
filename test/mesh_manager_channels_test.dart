@@ -76,6 +76,44 @@ void main() {
     });
   });
 
+  group('protected hint', () {
+    test('a joined keyless channel announced as protected is hinted, and a '
+        'password join clears the hint', () async {
+      expect(await manager.joinChannel('#legacy'), isTrue);
+      expect(manager.protectedHintChannels, isNot(contains('#legacy')));
+
+      manager.onChannelAnnounced(_announce('#legacy', isProtected: true));
+      expect(manager.protectedHintChannels, contains('#legacy'));
+      // A hint only: the channel stays joined and usable.
+      expect(manager.joinedChannels, contains('#legacy'));
+
+      expect(await manager.joinChannel('#legacy', password: 'pw'), isTrue);
+      expect(manager.protectedHintChannels, isNot(contains('#legacy')));
+      // We hold the key now, so later announces do not bring it back.
+      manager.onChannelAnnounced(_announce('#legacy', isProtected: true));
+      expect(manager.protectedHintChannels, isNot(contains('#legacy')));
+    });
+
+    test('an open announce, or one for the emergency channel, gives no hint',
+        () async {
+      expect(await manager.joinChannel('#plainroom'), isTrue);
+      manager.onChannelAnnounced(_announce('#plainroom'));
+      manager.onChannelAnnounced(
+          _announce(MeshManager.emergencyChannelId, isProtected: true));
+
+      expect(manager.protectedHintChannels, isNot(contains('#plainroom')));
+      expect(manager.protectedHintChannels,
+          isNot(contains(MeshManager.emergencyChannelId)));
+    });
+
+    test('leaving the channel drops the hint', () async {
+      expect(await manager.joinChannel('#gone'), isTrue);
+      manager.onChannelAnnounced(_announce('#gone', isProtected: true));
+      manager.leaveChannel('#gone');
+      expect(manager.protectedHintChannels, isNot(contains('#gone')));
+    });
+  });
+
   group('sendBroadcast', () {
     test('refuses DM channels so DM text is never broadcast', () async {
       final before = manager.messages.length;

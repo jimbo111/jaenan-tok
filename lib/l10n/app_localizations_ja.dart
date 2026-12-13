@@ -120,6 +120,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get joinAnyway => 'そのまま参加';
 
   @override
+  String get channelProtectedHint => '他のユーザーがこのチャンネルをパスワード保護付きとして通知しています。';
+
+  @override
+  String get enterPasswordAction => 'パスワードを入力';
+
+  @override
   String get channelJoinFailed => 'チャンネルに参加できませんでした。もう一度お試しください';
 
   @override

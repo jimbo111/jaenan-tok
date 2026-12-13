@@ -58,6 +58,18 @@ class _FakeMeshManager implements MeshManager {
   Stream<Set<String>> get channelsStream => _channelsController.stream;
   @override
   bool get hasAnyConnectedPeer => true;
+
+  final hints = <String>{};
+  final joins = <({String channelId, String? password})>[];
+  @override
+  Set<String> get protectedHintChannels => Set.unmodifiable(hints);
+  @override
+  Future<bool> joinChannel(String channelId, {String? password}) async {
+    joins.add((channelId: channelId, password: password));
+    hints.remove(channelId);
+    _channelsController.add(joinedChannels);
+    return true;
+  }
   @override
   bool hasDmSession(String toPeerId) => dmSessionReady;
 
@@ -164,6 +176,47 @@ void main() {
       manager.addMessage(_incoming(3));
       await Future<void>.delayed(Duration.zero);
       expect(container.read(channelMessagesProvider('lobby')), hasLength(3));
+    });
+  });
+
+  group('ChatScreen protected hint', () {
+    const hint = 'Others announce this channel as password-protected.';
+
+    testWidgets('no banner on a channel nobody announced as protected',
+        (tester) async {
+      await _pumpChat(tester, _FakeMeshManager(), '#shelter');
+      expect(find.text(hint), findsNothing);
+    });
+
+    testWidgets('banner opens the password dialog and rejoins with the key',
+        (tester) async {
+      final manager = _FakeMeshManager()..hints.add('#vault');
+      await _pumpChat(tester, manager, '#vault');
+      expect(find.text(hint), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Enter password'));
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField).last, 'secret');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+      await _settle(tester);
+
+      expect(manager.joins, [(channelId: '#vault', password: 'secret')]);
+      expect(find.text(hint), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('cancelling the dialog changes nothing', (tester) async {
+      final manager = _FakeMeshManager()..hints.add('#vault');
+      await _pumpChat(tester, manager, '#vault');
+
+      await tester.tap(find.widgetWithText(TextButton, 'Enter password'));
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await _settle(tester);
+
+      expect(manager.joins, isEmpty);
+      expect(find.text(hint), findsOneWidget);
     });
   });
 

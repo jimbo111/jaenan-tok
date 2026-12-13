@@ -120,6 +120,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get joinAnyway => 'Join anyway';
 
   @override
+  String get channelProtectedHint =>
+      'Others announce this channel as password-protected.';
+
+  @override
+  String get enterPasswordAction => 'Enter password';
+
+  @override
   String get channelJoinFailed =>
       'Could not join the channel — please try again';
 
